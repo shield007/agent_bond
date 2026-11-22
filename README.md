@@ -15,7 +15,7 @@ It is four `hc` templates and a launcher. No daemon, no state beyond git and `.b
 
 ```sh
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" ~/.local/bin/
 ```
 
 ## Use
@@ -33,7 +33,8 @@ The lead opens as a tab in the same space, shows you a plan, and waits for appro
 - Herdr: every agent is a tab in the lead's space, titled by role and task: `lead · <repo>`,
   `coder · <task>`, `tester · <task>`, `reviewer <lens> · <task>`.
 - `hc ls`: live status of every terminal; labels `role=` and `task=`.
-- `.bond/board.md`: task, role, terminal, worktree, branch, status, review round.
+- `bond-board`, run in the repo: task, role, terminal, status, round, tab, worktree and branch
+  for every live terminal, plus every review verdict. Derived from `hc` and git each time.
 - `.bond/plan.md`, `.bond/specs/`, `.bond/reviews/`: the plan, the contracts, the findings.
 
 Worktrees live in `.bond/wt/`, on branches `bond/<task>[-code|-test]`.

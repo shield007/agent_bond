@@ -1,0 +1,40 @@
+#!/bin/sh
+# Who is doing what, where, for the repo you are in. Derived from hc and git, never stored.
+set -eu
+
+root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
+
+echo "| task | role | terminal | status | round | tab | worktree | branch |"
+echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
+
+for t in $(hc ls --json | jq -r '.terminals[].address'); do
+  j=$(hc get "$t" --json)
+  cwd=$(echo "$j" | jq -r .cwd)
+
+  case "$cwd/" in "$root"/*) ;; *) continue ;; esac
+
+  branch=$(git -C "$cwd" branch --show-current 2>/dev/null || true)
+
+  echo "$j" | jq -r --arg root "$root/" --arg branch "$branch" '
+    .labels as $l
+    | [ $l.task // "-",
+        ([$l.role // "program", $l.lens // empty] | join(" ")),
+        ([.address, .name // empty] | join(" ")),
+        .status.state // .state,
+        $l.round // "-",
+        (($l.where // "hidden") | sub("^[^/]*/ "; "")),
+        ((.cwd + "/") | ltrimstr($root) | rtrimstr("/") | if . == "" then "." else . end),
+        $branch ]
+    | "| " + join(" | ") + " |"'
+done | sort
+
+reviews=$(ls "$root"/.bond/reviews/*.md "$root"/.bond/wt/*/.bond/reviews/*.md 2>/dev/null || true)
+[ -n "$reviews" ] || exit 0
+
+echo
+echo "| review | verdict |"
+echo "| --- | --- |"
+
+for f in $reviews; do
+  echo "| $(basename "$f" .md) | $(head -n 1 "$f") |"
+done | sort -u
