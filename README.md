@@ -16,7 +16,8 @@ and no state beyond git and a `.bond/` folder in the repo being worked on.
 
 ## Requirements
 
-- herdr-core (`hc`) and, for tabs and the panel, the Herdr desktop app
+- herdr-core (`hc`) and, for tabs and the panel, the Herdr desktop app. Neither is installed
+  by the steps below; get them from https://herdr.dev (herdr-core comes with the app).
 - Claude Code (`claude`) on the PATH of your interactive shell
 - `git`, `jq`
 
@@ -35,6 +36,8 @@ Check it: `hc templates` lists `lead`, `coder`, `tester` and `reviewer`.
 
 If `~/.config/herdr-core/templates` already exists, link the four files in `templates/` into
 it instead.
+
+The status panel is a separate, optional step: see [Herdr panel](#herdr-panel).
 
 ## Run
 
@@ -147,6 +150,10 @@ any pane yourself:
 ```sh
 herdr-app do pane.split --direction right --mod bond
 ```
+
+The panel belongs to the Herdr app, not to herdr-core: install it on every computer whose Herdr
+window should show it, including one that only connects to this machine over SSH. Everything
+else in Install goes on the machine where the agents run.
 
 Repeat the copy after updating this repo; Herdr reloads the mod when its files change. Under
 WSL, `bond` finds `herdr-app.exe` in `AppData/Local/Programs/herdr-app`; elsewhere `herdr-app`
