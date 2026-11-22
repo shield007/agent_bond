@@ -1,42 +1,87 @@
 #!/bin/sh
 # Print one agent_bond setting:
-#   bond-config <key>             e.g. reviews, max_agents, model_coder
-#   bond-config flags <role>      the claude flags for lead, coder, tester or reviewer
-# Read from .bond/config of the repo you are in, then ~/.config/agent_bond/config, then the
-# defaults below. A model or effort of "default" leaves the choice to Claude Code.
+#   bond-config <key>              a general setting: reviews, risky_reviews, max_agents
+#   bond-config <role> <key>       agent, model, provider or effort of lead, coder, tester, reviewer
+#   bond-config command <role>     the command that starts that role's agent
+# Each key is read from .bond/config of the repo you are in, then ~/.config/agent_bond/config,
+# then the defaults below. "default" leaves a choice to the agent program.
 set -eu
 
 defaults='reviews = spec code
 risky_reviews = security
 max_agents = 8
-model_lead = opus
-model_coder = sonnet
-model_tester = sonnet
-model_reviewer = opus
-effort_lead = default
-effort_coder = default
-effort_tester = default
-effort_reviewer = default'
 
-[ $# -ge 1 ] || { sed -n '2,4p' "$0" | cut -c3- >&2; exit 2; }
+[agent:lead]
+agent = claudecode
+model = opus
+effort = default
+
+[agent:coder]
+agent = claudecode
+model = sonnet
+effort = default
+
+[agent:tester]
+agent = claudecode
+model = sonnet
+effort = default
+
+[agent:reviewer]
+agent = claudecode
+model = opus
+effort = default'
+
+[ $# -ge 1 ] || { sed -n '2,5p' "$0" | cut -c3- >&2; exit 2; }
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null)" 2>/dev/null || true)
+
+# lookup <section> <key>, reading a config on stdin
+lookup() {
+  awk -v want="$1" -v key="$2" '
+    /^[ \t]*#/ { next }
+    /^\[.*\]/ { section = substr($0, 2, index($0, "]") - 2); next }
+    section == want && index($0, "=") {
+      k = $0; sub(/[ \t]*=.*/, "", k); sub(/^[ \t]+/, "", k)
+      if (k == key) { v = $0; sub(/^[^=]*=[ \t]*/, "", v); sub(/[ \t]+$/, "", v); found = v }
+    }
+    END { print found }'
+}
 
 setting() {
   for f in "$root/.bond/config" "${XDG_CONFIG_HOME:-$HOME/.config}/agent_bond/config"; do
     [ -f "$f" ] || continue
-    v=$(sed -n "s/^$1 *= *//p" "$f" | tail -n 1)
-    [ -n "$v" ] && { echo "$v"; return; }
+    v=$(lookup "$1" "$2" < "$f")
+    [ -z "$v" ] || { echo "$v"; return; }
   done
-  echo "$defaults" | sed -n "s/^$1 = //p"
+  echo "$defaults" | lookup "$1" "$2"
 }
 
-if [ "$1" = flags ]; then
-  for flag in model effort; do
-    v=$(setting "${flag}_$2")
-    [ -z "$v" ] || [ "$v" = default ] || printf -- '--%s %s ' "$flag" "$v"
-  done
-  exit 0
-fi
+# A value worth passing on: set, and not "default".
+chosen() { v=$(setting "agent:$1" "$2"); [ -n "$v" ] && [ "$v" != default ] && echo "$v"; }
 
-setting "$1"
+command_for() {
+  case $(setting "agent:$1" agent) in
+    claudecode | claude)
+      case $1 in
+        lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-spawn:*)" "Bash(bond-config:*)"' ;;
+        reviewer) tools='"Bash(hc send:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"' ;;
+        *) tools='"Bash(hc send:*)" "Bash(git:*)"' ;;
+      esac
+      echo "claude$(chosen "$1" model | sed 's/^/ --model /')$(chosen "$1" effort | sed 's/^/ --effort /')" \
+        "--permission-mode auto --allowedTools $tools"
+      ;;
+    pi)
+      echo "pi$(chosen "$1" provider | sed 's/^/ --provider /')$(chosen "$1" model | sed 's/^/ --model /')$(chosen "$1" effort | sed 's/^/ --thinking /')"
+      ;;
+    *)
+      echo "bond-config: agent for $1 must be claudecode or pi, not '$(setting "agent:$1" agent)'" >&2
+      exit 1
+      ;;
+  esac
+}
+
+case $1 in
+  command) command_for "$2" ;;
+  lead | coder | tester | reviewer) setting "agent:$1" "$2" ;;
+  *) setting "" "$1" ;;
+esac

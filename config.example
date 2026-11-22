@@ -1,5 +1,7 @@
 # agent_bond settings. Copy to ~/.config/agent_bond/config (all repos)
 # or to .bond/config in a repo (wins over the global file).
+# Every key is looked up on its own: the repo file, then the global file, then the defaults,
+# which are the values shown here. A repo file only needs the lines that differ.
 
 # Reviews run on every task, each by its own agent. Built in: spec, code, security.
 # A name starting with / is a Claude Code skill or command; add your own and other people's.
@@ -11,16 +13,39 @@ risky_reviews = security
 # Most coders, testers and reviewers working at the same time, per lead.
 max_agents = 8
 
-# Model per role: a Claude Code alias (fable, opus, sonnet, haiku), a full model name, or
-# "default" for whatever your Claude Code uses. Planning and reviewing decide the outcome and
-# are small; coding and test writing are most of the tokens.
-model_lead = opus
-model_coder = sonnet
-model_tester = sonnet
-model_reviewer = opus
+# One section per role: lead, coder, tester, reviewer. Leave a key out to keep its default.
+#   agent     claudecode or pi
+#   model     claudecode: an alias (fable, opus, sonnet, haiku) or full name; pi: a model id
+#   provider  pi only: the provider that model belongs to, e.g. ollama
+#   effort    low, medium, high, xhigh, max; pi also takes off and minimal
+# "default" for model or effort leaves the choice to the agent program.
+# Planning and reviewing decide the outcome and are small; coding and test writing are most of
+# the tokens. Reviews named /something are Claude Code skills and need a claudecode reviewer.
 
-# Effort per role: low, medium, high, xhigh, max, or "default".
-effort_lead = default
-effort_coder = default
-effort_tester = default
-effort_reviewer = default
+[agent:lead]
+agent = claudecode
+model = opus
+effort = default
+
+[agent:coder]
+agent = claudecode
+model = sonnet
+effort = default
+
+[agent:tester]
+agent = claudecode
+model = sonnet
+effort = default
+
+[agent:reviewer]
+agent = claudecode
+model = opus
+effort = default
+
+# A role on a local model through pi. The model must be in ~/.pi/agent/models.json
+# (pi --list-models shows it); see "Local models with pi" in the README.
+# [agent:tester]
+# agent = pi
+# provider = ollama
+# model = qwen3:14b
+# effort = default

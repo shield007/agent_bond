@@ -1,6 +1,6 @@
 # agent_bond
 
-A team of Claude Code agents on herdr-core: a lead plans the work with
+A team of coding agents on herdr-core, Claude Code by default: a lead plans the work with
 you, then coders and testers build each task in parallel from the same spec, reviewers check
 the result, and findings go back to be fixed until every review passes.
 
@@ -19,6 +19,7 @@ and no state beyond git and a `.bond/` folder in the repo being worked on.
 - herdr-core (`hc`) and, for tabs and the panel, the Herdr desktop app. Neither is installed
   by the steps below; get them from https://herdr.dev (herdr-core comes with the app).
 - Claude Code (`claude`) on the PATH of your interactive shell
+- Optionally pi (`pi`), to run a role on another provider or a local model
 - `git`, `jq`
 
 ## Install
@@ -76,7 +77,7 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 | `bond "<what to build>"` | you | starts a lead for the repo you are in |
 | `bond-board` | you | prints the checklist, the agents and the review verdicts |
 | `bond-pause pause\|resume [task]` | you | stops or restarts the team, or one task |
-| `bond-config <key>` | you | prints a setting as it currently applies |
+| `bond-config <key>`, `bond-config <role> <key>`, `bond-config command <role>` | you | prints a setting, or a role's launch command, as it currently applies |
 | `bond-spawn`, `bond-tab`, `bond-progress` | the lead and the panel | start a worker, name its tab, compute the checklist |
 
 ## Configure
@@ -87,11 +88,15 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 reviews = spec code /review /their-review
 risky_reviews = security
 max_agents = 8
-model_lead = opus
-model_coder = sonnet
-model_tester = sonnet
-model_reviewer = opus
-effort_coder = default
+
+[agent:lead]
+agent = claudecode
+model = opus
+
+[agent:tester]
+agent = pi
+provider = ollama
+model = qwen3:14b
 ```
 
 - `reviews`: run on every task, each in its own agent. `spec`, `code` and `security` are built
@@ -101,20 +106,86 @@ effort_coder = default
 - `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
   shelling out.
 - `max_agents`: the most coders, testers and reviewers one lead has working at once.
-- `model_<role>` for `lead`, `coder`, `tester` and `reviewer`: a Claude Code alias (`fable`,
-  `opus`, `sonnet`, `haiku`), a full model name, or `default` for whatever your Claude Code
-  uses. The defaults above put the stronger model on planning and reviewing, which decide the
-  outcome and are small, and the cheaper one on coding and test writing, which are most of
-  the tokens.
-- `effort_<role>`: `low`, `medium`, `high`, `xhigh`, `max`, or `default`.
+- `[agent:<role>]` for `lead`, `coder`, `tester` and `reviewer`. Leave out a section or a key to
+  keep its default (`claudecode`, with `opus` for lead and reviewer and `sonnet` for coder and
+  tester: the stronger model where judgement decides the outcome, the cheaper one where most
+  of the tokens go).
+  - `agent`: `claudecode` or `pi`.
+  - `model`: for Claude Code an alias (`fable`, `opus`, `sonnet`, `haiku`) or a full name; for
+    pi a model id from `pi --list-models`.
+  - `provider`: pi only, the provider that model belongs to, such as `ollama`.
+  - `effort`: `low`, `medium`, `high`, `xhigh`, `max`; pi also takes `off` and `minimal`.
+  - `default` as a model or effort leaves the choice to the agent program.
 
-`bond-config <key>` prints the value in force. A change applies to agents started after it.
+Reviews named `/something` are Claude Code skills, so they need a `claudecode` reviewer;
+`bond-spawn` refuses otherwise.
 
-Permissions are in the `command:` line of each file in `templates/`: `--permission-mode`,
-`--allowedTools`. Agents run in Claude's `auto` mode by default.
+`bond-config <key>`, `bond-config <role> <key>` and `bond-config command <role>` print what is in
+force. A change applies to agents started after it.
 
-To let workers run your tools without prompts, allow them in the target repo's
+Claude Code agents run in `auto` permission mode with a short allow-list per role, both set in
+`bond-config`. pi runs its tools without asking.
+
+To let Claude Code workers run your tools without prompts, allow them in the target repo's
 `.claude/settings.json`, for example `{ "permissions": { "allow": ["Bash(npm:*)"] } }`.
+
+## Local models with pi
+
+Some roles may not need a frontier model. Any role can run on pi instead of Claude Code, and pi
+can use a model served on your own machine.
+
+1. Install pi and check it runs:
+
+   ```sh
+   npm install -g @earendil-works/pi-coding-agent
+   pi --version
+   ```
+
+2. Tell pi about your local models in `~/.pi/agent/models.json`. For Ollama:
+
+   ```json
+   {
+     "providers": {
+       "ollama": {
+         "baseUrl": "http://localhost:11434/v1",
+         "api": "openai-completions",
+         "apiKey": "ollama",
+         "models": [
+           { "id": "qwen3:14b", "contextWindow": 32768 }
+         ]
+       }
+     }
+   }
+   ```
+
+   The key is required but ignored by Ollama. Use models that support tool calling
+   (`ollama show <model>` lists `tools`), and set `contextWindow` to the context your server
+   really gives the model (`ollama ps` shows it once loaded). If pi believes in more context
+   than the server allocates, long sessions are silently cut short.
+
+3. Check pi sees the model and can use it (the first call loads the model, which can take a
+   minute or more):
+
+   ```sh
+   pi --list-models | grep ollama
+   pi -p --provider ollama --model qwen3:14b "Reply with only the word ok."
+   ```
+
+4. Give a role to it, in `.bond/config` of one repo to try it there, or in the global file:
+
+   ```
+   [agent:tester]
+   agent = pi
+   provider = ollama
+   model = qwen3:14b
+   ```
+
+5. Check the result with `bond-config command tester`, which should print
+   `pi --provider ollama --model qwen3:14b`. Agents started from then on use it.
+
+The tester is the safest role to start with: it works from the spec alone and reviewers check
+what it writes. Keep the lead on Claude Code. Agent context is the usual limit for local
+models; raise the server's context as far as your memory allows.
 
 ## See who is doing what
 
@@ -168,7 +239,8 @@ must be on the PATH.
 - The tester's isolation is a separate worktree plus instructions, not a sandbox.
 - `max_agents` is enforced by `bond-spawn`; a lead that started workers some other way would
   not be held to it.
-- Model and effort are per role. All reviewers share one model, whichever review they run.
+- Agent, model and effort are per role. All reviewers share them, whichever review they run.
+- pi has no permission prompts: a role on pi runs whatever commands its model decides to.
 - The checklist reads the round from git: specs not yet committed are a plan awaiting approval,
   and the specs added by the latest such commit are the round being built. It follows the branch
   names `bond-spawn` creates, so a lead that names branches differently will not tick.

@@ -48,6 +48,12 @@ case $role in
     tab="reviewer $review · $task"
     cwd=$wt/$task
     lens="lens=$review"
+    case $review in /*)
+      [ "$(bond-config reviewer agent)" = claudecode ] || {
+        echo "bond-spawn: $review is a Claude Code skill, but the reviewer agent is $(bond-config reviewer agent)" >&2
+        exit 1
+      } ;;
+    esac
     mkdir -p .bond/reviews
     [ -d "$cwd" ] || { echo "bond-spawn: integrate first, $cwd does not exist" >&2; exit 1; }
     message="Review: $review. Task $task. Findings file: $PWD/.bond/reviews/$task-$slug.md. Spec: .bond/specs/$task.md. Plan: .bond/plan.md. Diff: git diff $base...HEAD. Lead: $lead. $*"
