@@ -2,15 +2,12 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, terminals, theme, run, checking } from "herdr";
 
-const VERDICTS = 'for f in .bond/reviews/*.md .bond/wt/*/.bond/reviews/*.md; do '
-  + '[ -f "$f" ] && echo "$(basename "$f" .md) $(head -n 1 "$f")"; done | sort -u';
-
 const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
 const idOf = (address) => address.split("/").pop();
 
 export default class Bond extends View {
   init(_props, cx) {
-    this.verdicts = {};
+    this.progress = {};
 
     if (checking()) return;
 
@@ -26,14 +23,19 @@ export default class Bond extends View {
     cx.spawn(async (cx) => {
       for (const lead of this.leads()) {
         try {
-          const r = await exec("sh", ["-c", VERDICTS], { cwd: lead.cwd, on: machineOf(lead.address) });
+          // A login shell, so the scripts in ~/.local/bin are found.
+          const r = await exec("bash", ["-lc", "bond-progress"], { cwd: lead.cwd, on: machineOf(lead.address) });
+          const rows = r.stdout.trim().split("\n").map((line) => line.split(" "));
 
-          this.verdicts[lead.address] = r.stdout.trim().split("\n").filter(Boolean).map((line) => {
-            const [name, verdict] = line.split(" ");
-            return { name, verdict };
-          });
+          this.progress[lead.address] = {
+            plan: rows.some(([kind, done]) => kind === "plan" && done === "1"),
+            tasks: rows.filter(([kind]) => kind === "task").map(([, id, ...n]) => {
+              const [code, test, integrated, passed, reviews, merged] = n.map(Number);
+              return { id, code, test, integrated, passed, reviews, merged };
+            }),
+          };
         } catch (e) {
-          this.verdicts[lead.address] = [{ name: String(e), verdict: "ERROR" }];
+          this.progress[lead.address] = { error: String(e), tasks: [] };
         }
       }
 
@@ -51,7 +53,7 @@ export default class Bond extends View {
 
   row(t) {
     const c = theme();
-    const role = [t.labels?.role ?? "program", t.labels?.lens].filter(Boolean).join(" ");
+    const role = [t.labels?.role ?? t.name ?? "program", t.labels?.lens].filter(Boolean).join(" ");
     const round = t.labels?.round ? ` · round ${t.labels.round}` : "";
 
     return h_flex().id(`bond-${t.address}`).px(8).py(3).gap(8).items_center().rounded(4)
@@ -62,14 +64,53 @@ export default class Bond extends View {
       .child(div().flex_none().text_color(c.dim).child(`${t.status ?? "running"} · ${idOf(t.address)}`));
   }
 
+  step(label, done, total, current) {
+    const c = theme();
+    const complete = total > 0 && done === total;
+    const edge = complete ? c.done : current ? c.working : c.border;
+
+    return h_flex().px(8).gap(8).items_center()
+      .child(h_flex().w(14).h(14).flex_none().items_center().justify_center().rounded(3)
+        .border(1).border_color(edge).text_size(10).text_color(c.done).child(complete ? "✓" : ""))
+      .child(div().flex_1().text_color(complete ? c.muted : current ? c.foreground : c.dim).child(label))
+      .child(div().flex_none().text_color(current ? c.working : c.dim)
+        .child(current && total <= 1 ? "now" : total > 1 ? `${done}/${total}` : ""));
+  }
+
+  // A lead busy again after its round is fully merged is interviewing for the next one.
+  interviewing(lead) {
+    const tasks = this.progress[lead.address]?.tasks ?? [];
+    const busy = lead.status === "working" || lead.status === "blocked";
+
+    return tasks.length === 0 || (busy && tasks.every((t) => t.merged));
+  }
+
+  steps(lead) {
+    const progress = this.progress[lead.address];
+    const tasks = this.interviewing(lead) ? [] : progress.tasks;
+    const sum = (key) => tasks.reduce((n, t) => n + t[key], 0);
+
+    const rows = [
+      ["Plan", tasks.length > 0 && progress.plan ? 1 : 0, 1],
+      ["Implement", sum("code"), tasks.length],
+      ["Test", sum("test"), tasks.length],
+      ["Integrate", sum("integrated"), tasks.length],
+      ["Review", sum("passed"), sum("reviews")],
+      ["Merge", sum("merged"), tasks.length],
+    ];
+    const current = rows.findIndex(([, done, total]) => !(total > 0 && done === total));
+
+    return rows.map(([label, done, total], i) => this.step(label, done, total, i === current));
+  }
+
   section(lead) {
     const c = theme();
     const team = this.team(lead);
-    const tasks = [...new Set(team.map((t) => t.labels?.task).filter(Boolean))].sort();
-    const others = team.filter((t) => !t.labels?.task);
-    const verdicts = this.verdicts[lead.address] ?? [];
-    const open = verdicts.filter((v) => v.verdict !== "PASS");
+    const progress = this.progress[lead.address];
+    const tasks = this.interviewing(lead) ? [] : progress.tasks;
+    const others = team.filter((t) => !tasks.some((task) => task.id === t.labels?.task));
     const waiting = team.filter((t) => t.status === "blocked");
+    const mark = (done) => (done ? "✓" : "–");
 
     return v_flex().gap(6)
       .child(h_flex().id(`bond-lead-${lead.address}`).gap(8).items_center()
@@ -81,22 +122,26 @@ export default class Bond extends View {
       .when(Boolean(lead.labels?.doing), (el) =>
         el.child(div().text_color(c.muted).child(lead.labels.doing)))
       .when(lead.status === "blocked", (el) =>
-        el.child(div().text_color(c.blocked).child("The lead needs you.")))
+        el.child(div().text_color(c.blocked)
+          .child(`The lead needs you${lead.report?.msg ? `: ${lead.report.msg}` : "."}`)))
       .when(waiting.length > 0, (el) =>
         el.child(div().text_color(c.blocked)
           .child(`Needs you: ${waiting.map((t) => t.name ?? idOf(t.address)).join(", ")}`)))
+      .when(Boolean(progress?.error), (el) =>
+        el.child(div().text_color(c.blocked).child(progress.error)))
+      .child(v_flex().gap(3).children(this.steps(lead)))
       .children(tasks.map((task) =>
         v_flex().gap(1)
-          .child(div().px(8).pt(4).text_color(c.muted).font_semibold().child(task))
-          .children(team.filter((t) => t.labels?.task === task).map((t) => this.row(t)))))
+          .child(h_flex().px(8).pt(4).gap(8)
+            .child(div().flex_1().truncate().text_color(c.muted).font_semibold().child(task.id))
+            .child(div().flex_none().text_color(c.dim).child(
+              `code ${mark(task.code)} · tests ${mark(task.test)} · reviews ${task.passed}/${task.reviews}`
+              + ` · merged ${mark(task.merged)}`)))
+          .children(team.filter((t) => t.labels?.task === task.id).map((t) => this.row(t)))))
       .when(others.length > 0, (el) =>
         el.child(v_flex().gap(1)
-          .child(div().px(8).pt(4).text_color(c.muted).font_semibold().child("programs"))
-          .children(others.map((t) => this.row(t)))))
-      .when(verdicts.length > 0, (el) =>
-        el.child(div().px(8).pt(4).text_color(open.length ? c.blocked : c.dim)
-          .child(`Reviews: ${verdicts.length - open.length} of ${verdicts.length} pass`
-            + (open.length ? ` · open: ${open.map((v) => v.name).join(", ")}` : ""))));
+          .child(div().px(8).pt(4).text_color(c.muted).font_semibold().child("other"))
+          .children(others.map((t) => this.row(t)))));
   }
 
   render() {

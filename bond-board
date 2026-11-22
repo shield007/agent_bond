@@ -4,6 +4,18 @@ set -eu
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
 
+bond-progress | awk '
+  $1 == "plan" { plan = $2 }
+  $1 == "task" { n++; code += $3; test += $4; integ += $5; pass += $6; rev += $7; merged += $8 }
+  function step(label, done, total) {
+    printf "[%s] %-9s %d/%d\n", (total > 0 && done == total ? "x" : " "), label, done, total
+  }
+  END {
+    step("Plan", plan, 1); step("Implement", code, n); step("Test", test, n)
+    step("Integrate", integ, n); step("Review", pass, rev); step("Merge", merged, n)
+  }'
+echo
+
 echo "| task | role | terminal | status | round | tab | worktree | branch |"
 echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
 

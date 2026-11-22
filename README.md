@@ -27,7 +27,7 @@ From this repo:
 ```sh
 mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" ~/.local/bin/
 cp config.example ~/.config/agent_bond/config
 ```
 
@@ -89,16 +89,18 @@ To let workers run your tools without prompts, allow them in the target repo's
 
 - Tabs: every agent is a tab in the lead's space: `lead · <repo>`, `coder · <task>`,
   `tester · <task>`, `reviewer <review> · <task>`.
-- `bond-board`, run in the repo: task, role, terminal, status, review round, tab, worktree and
-  branch of every live terminal, then every review verdict. Derived from `hc` and git each time.
+- `bond-board`, run in the repo: the round's checklist (plan, implement, test, integrate,
+  review, merge, each ticked once every task is through it), then task, role, terminal, status,
+  review round, tab, worktree and branch of every live terminal, then every review verdict.
+  Derived from `hc`, git and the findings files each time.
 - `hc ls`: every live terminal with its status.
 - Files: `.bond/plan.md`, `.bond/specs/`, `.bond/reviews/`. Worktrees are in `.bond/wt/`, on
   branches `bond/<task>`, `bond/<task>-code` and `bond/<task>-test`.
 
 ## Herdr panel
 
-A live view of the same thing inside Herdr: each lead with its status and what it is doing, its
-tasks with their agents, anything waiting on you, and the review tally. Click a row to go to
+A live view of the same thing inside Herdr: each lead with its status and what it is doing, the
+round's checklist with ticks and counts, each task with its agents, and anything waiting on you. Click a row to go to
 that agent.
 
 Herdr loads mods from its own config folder, so copy the mod there. Under WSL that folder is in

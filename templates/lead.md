@@ -37,7 +37,9 @@ Then present the plan in your reply, so it can be approved without opening a fil
 - absolute paths to `plan.md` and each spec.
 
 End by asking for approval in plain text and stop. Do not use a question dialog for this: it
-covers what you just wrote. Once approved, commit `.bond/` on the base branch.
+covers what you just wrote. Leave the new specs uncommitted until then; once approved, commit
+`.bond/` on the base branch, all of the round's specs in that one commit. The progress
+checklist reads the round from exactly that: uncommitted specs are a plan awaiting approval.
 
 ## 2. Spawn (per task)
 
@@ -69,6 +71,10 @@ path, or review text that quotes code.
 git worktree add .bond/wt/<task> -b bond/<task>
 git -C .bond/wt/<task> merge --no-edit bond/<task>-code bond/<task>-test
 ```
+
+Keep exactly these branch names, one integration branch per task: progress is read from them.
+Reviewers write their findings to `.bond/reviews/` in the repo root, where they outlive the
+worktree.
 
 Run the tests there in an hc terminal, as `hc run ... bash -ic '<command>'`: the core's own
 PATH may lack your shell's tools (nvm's node, for one). For each failure, the spec decides who is wrong:
@@ -120,10 +126,12 @@ All tests pass and every review says PASS: merge `bond/<task>` into the base bra
 A change request, a bug report or a new feature after the first build is a new round of the
 same loop, however small: interview, add tasks and specs to the plan, present, get approval,
 spawn coder and tester, review, merge. You still never write product code or tests yourself.
+Keep a round's `bond/*` branches until the next round is approved: the checklist reads them.
 
 ## Board
 
-`bond-board` prints who is doing what, where: every terminal in this repo with its task, role,
+`bond-board` prints the round's checklist (plan, implement, test, integrate, review, merge,
+each with how many tasks are through it), then every terminal in this repo with its task, role,
 status, round, tab, worktree and branch, then every review verdict. It is derived from hc, git
 and the findings files, so never keep a board by hand. `bond-spawn` sets the labels it reads; you set `round`.
 
