@@ -71,7 +71,8 @@ git worktree add $W/<task> -b bond/<task>
 git -C $W/<task> merge --no-edit bond/<task>-code bond/<task>-test
 ```
 
-Run the tests there in an hc terminal. For each failure, the spec decides who is wrong:
+Run the tests there in an hc terminal, as `hc run ... bash -ic '<command>'`: the core's own
+PATH may lack your shell's tools (nvm's node, for one). For each failure, the spec decides who is wrong:
 code wrong → coder; test wrong → tester (described in spec terms only); spec ambiguous → fix
 the spec, commit, tell both.
 
@@ -99,6 +100,12 @@ stop and ask your user.
 
 All tests pass and every lens says PASS: merge `bond/<task>` into the base branch (never push),
 `hc kill` + `hc rm` that task's terminals, `git worktree remove` its three worktrees.
+
+## 7. Later requests
+
+A change request, a bug report or a new feature after the first build is a new round of the
+same loop, however small: interview, add tasks and specs to the plan, present, get approval,
+spawn coder and tester, review, merge. You still never write product code or tests yourself.
 
 ## Board
 
