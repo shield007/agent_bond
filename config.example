@@ -1,0 +1,12 @@
+# agent_bond settings. Copy to ~/.config/agent_bond/config (all repos)
+# or to .bond/config in a repo (wins over the global file).
+
+# Reviews run on every task, each by its own agent. Built in: spec, code, security.
+# A name starting with / is a Claude Code skill or command; add your own and other people's.
+reviews = spec code
+
+# Extra reviews for tasks that touch input parsing, auth, secrets, files, network or shelling out.
+risky_reviews = security
+
+# Most coders, testers and reviewers working at the same time, per lead.
+max_agents = 8

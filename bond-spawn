@@ -1,0 +1,71 @@
+#!/bin/sh
+# Start one worker for the lead that calls it, from the repo root:
+#   bond-spawn coder|tester <task> [note]
+#   bond-spawn reviewer <task> <review> [note]     review: spec, code, security or /a-skill
+# Makes the worktree, labels the terminal, names its tab, and refuses past max_agents.
+set -eu
+
+usage() { sed -n '2,4p' "$0" | cut -c3- >&2; exit 2; }
+
+[ $# -ge 2 ] || usage
+role=$1 task=$2
+shift 2
+
+lead=${HC_TERMINAL_ID:?bond-spawn runs inside the lead terminal}
+base=$(git branch --show-current)
+wt=.bond/wt
+
+setting() {
+  for f in .bond/config "${XDG_CONFIG_HOME:-$HOME/.config}/agent_bond/config"; do
+    [ -f "$f" ] || continue
+    v=$(sed -n "s/^$1 *= *//p" "$f" | tail -n 1)
+    [ -n "$v" ] && { echo "$v"; return; }
+  done
+  echo "$2"
+}
+
+max=$(setting max_agents 8)
+busy=0
+for t in $(hc ls --json | jq -r '.terminals[].address'); do
+  hc get "$t" --json | jq -e --arg lead "$lead" '
+    .parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer"))
+    and (.status.state // "working" | IN("idle", "done") | not)' >/dev/null && busy=$((busy + 1))
+done
+
+[ "$busy" -lt "$max" ] || {
+  echo "bond-spawn: $busy agents busy, max_agents is $max. Run 'hc wait --children any', then retry." >&2
+  exit 75
+}
+
+lens=
+
+case $role in
+  coder | tester)
+    suffix=$([ "$role" = coder ] && echo code || echo test)
+    name=$task-$suffix
+    tab="$role · $task"
+    cwd=$wt/$name
+    [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
+    message="Task $task. Spec: .bond/specs/$task.md. Lead: $lead. $*"
+    ;;
+  reviewer)
+    [ $# -ge 1 ] || usage
+    review=$1
+    shift
+    slug=$(echo "$review" | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
+    name=$task-rev-$slug
+    tab="reviewer $review · $task"
+    cwd=$wt/$task
+    lens="lens=$review"
+    [ -d "$cwd" ] || { echo "bond-spawn: integrate first, $cwd does not exist" >&2; exit 1; }
+    message="Review: $review. Task $task. Findings file: .bond/reviews/$task-$slug.md. Spec: .bond/specs/$task.md. Plan: .bond/plan.md. Diff: git diff $base...HEAD. Lead: $lead. $*"
+    ;;
+  *) usage ;;
+esac
+
+space=$(hc get "$lead" --json | jq -r '.labels["herdr.space"] // empty')
+
+hc run --bg --json --name "$name" --cwd "$cwd" --label "role=$role" --label "task=$task" \
+  ${lens:+--label "$lens"} ${space:+--label "herdr.space=$space"} "$role" "$message"
+
+[ -z "$space" ] || bond-tab "$name" "$tab" >/dev/null || true
