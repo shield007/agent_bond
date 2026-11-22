@@ -8,6 +8,7 @@ const idOf = (address) => address.split("/").pop();
 export default class Bond extends View {
   init(_props, cx) {
     this.progress = {};
+    this.failed = {};
 
     if (checking()) return;
 
@@ -64,13 +65,15 @@ export default class Bond extends View {
         if (this.acting) return;
 
         this.acting = key;
+        delete this.failed[lead.address];
         cx.notify();
         cx.spawn(async (cx) => {
           try {
             await exec("bash", ["-lc", `bond-pause ${paused ? "resume" : "pause"} ${task}`],
               { cwd: lead.cwd, on: machineOf(lead.address), timeout: 120000 });
           } catch (e) {
-            this.progress[lead.address] = { ...this.progress[lead.address], error: String(e) };
+            // Kept apart from progress, which every refresh replaces.
+            this.failed[lead.address] = String(e);
           }
 
           this.acting = null;
@@ -158,8 +161,8 @@ export default class Bond extends View {
       .when(waiting.length > 0, (el) =>
         el.child(div().text_color(c.blocked)
           .child(`Needs you: ${waiting.map((t) => t.name ?? idOf(t.address)).join(", ")}`)))
-      .when(Boolean(progress?.error), (el) =>
-        el.child(div().text_color(c.blocked).child(progress.error)))
+      .children([progress?.error, this.failed[lead.address]].filter(Boolean).map((error) =>
+        div().text_color(c.blocked).child(error)))
       .child(v_flex().gap(3).children(this.steps(lead)))
       .children(tasks.map((task) =>
         v_flex().gap(1)
