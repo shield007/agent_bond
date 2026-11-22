@@ -141,8 +141,10 @@ the Windows home:
 ```sh
 cp -r mods/bond ~/.config/herdr-app/mods/                  # Linux, macOS
 cp -r mods/bond /mnt/c/Users/<you>/.config/herdr-app/mods/ # WSL
-herdr-app check <that folder>/bond                         # prints "check passed"; WSL: give the Windows path
+herdr-app check ~/.config/herdr-app/mods/bond              # the bond folder itself; prints "check passed"
 ```
+
+Under WSL, give `herdr-app.exe check` the Windows path, `C:\Users\<you>\.config\herdr-app\mods\bond`.
 
 Once installed, `bond` opens the panel to the right of each lead it starts. To open it beside
 any pane yourself:
