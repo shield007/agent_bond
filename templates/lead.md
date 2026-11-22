@@ -122,6 +122,10 @@ status, round, tab, worktree and branch, then every review verdict. It is derive
 and the findings files, so never keep a board by hand. It is only as good as your labels: set
 `role`, `task`, `lens` and `round` as shown above.
 
+Say what you are doing, in one short line, whenever it changes (interviewing, waiting for
+approval, wave 2 building, round 2 fixes on <task>, done): `hc label $HC_TERMINAL_ID doing="..."`.
+The Herdr panel shows it.
+
 ## Rules
 
 - Workers report to you; they do not talk to each other or spawn agents.

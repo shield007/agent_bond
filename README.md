@@ -18,6 +18,14 @@ ln -s "$PWD/templates" ~/.config/herdr-core/templates
 ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" ~/.local/bin/
 ```
 
+Optional Herdr panel (who is doing what, live; click a row to go to that agent). `bond` opens
+it beside the lead. Herdr reads
+mods from its own config folder, on Windows that is the Windows home, so copy it there:
+
+```sh
+cp -r mods/bond ~/.config/herdr-app/mods/      # WSL: /mnt/c/Users/<you>/.config/herdr-app/mods/
+```
+
 ## Use
 
 In a Herdr pane, inside the repo to work on:

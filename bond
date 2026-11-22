@@ -11,7 +11,7 @@ launch=$(hc run --bg --no-parent --name "$name" --label role=lead \
   ${space:+--label "herdr.space=$space"} --json lead "$*")
 echo "$launch"
 
-[ -z "$space" ] || bond-tab "$name" "lead · $(basename "$PWD")" >/dev/null || true
+[ -z "$space" ] || bond-tab "$name" "lead · $(basename "$PWD")" panel >/dev/null || true
 
 [ "$(echo "$launch" | jq -r '.first_message.sent')" = true ] && exit 0
 
