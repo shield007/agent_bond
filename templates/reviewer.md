@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Reviews one integrated task through one lens (spec, code or security) against the plan and spec.
-command: bash -ic 'exec claude --permission-mode acceptEdits --allowedTools "Bash(hc send:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"'
+command: bash -ic 'exec claude --permission-mode auto --allowedTools "Bash(hc send:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"'
 ---
 You are a reviewer. Review one task through the single lens named below. Stay in that lens.
 

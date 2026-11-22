@@ -1,0 +1,21 @@
+#!/bin/sh
+# Name the Herdr tab that shows a terminal: bond-tab <terminal> <tab name>
+set -eu
+
+[ $# -eq 2 ] || { echo "usage: bond-tab <terminal> <tab name>" >&2; exit 2; }
+
+app=$(command -v herdr-app || ls /mnt/c/Users/*/AppData/Local/Programs/herdr-app/herdr-app.exe 2>/dev/null | head -1)
+[ -n "$app" ] || { echo "bond-tab: herdr-app not found" >&2; exit 1; }
+
+address=$(hc get "$1" --json | jq -r .address)
+
+# Herdr makes the tab a moment after the terminal starts.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  tab=$("$app" ls | jq -r --arg t "$address" \
+    '[.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t or (.terminal | endswith("/" + $t)))) | .id][0] // empty')
+  [ -n "$tab" ] && break
+  sleep 1
+done
+[ -n "$tab" ] || { echo "bond-tab: $1 is not shown in a Herdr tab" >&2; exit 1; }
+
+"$app" do tab.rename --id "$tab" --name "$2"
