@@ -1,0 +1,54 @@
+#!/bin/sh
+# Pause or resume the agents of the repo you are in:
+#   bond-pause pause|resume [task]      without a task: the lead and all its agents
+# Pausing stops each working agent's turn; nothing is lost and resuming tells them to carry on.
+set -eu
+
+case ${1:-} in pause | resume) ;; *) sed -n '2,4p' "$0" | cut -c3- >&2; exit 2 ;; esac
+action=$1 task=${2:-}
+
+root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
+all=$(for t in $(hc ls --json | jq -r '.terminals[].address'); do hc get "$t" --json; done | jq -s .)
+
+lead=$(echo "$all" | jq -r --arg root "$root" '[.[] | select(.labels.role == "lead" and .cwd == $root) | .address][0] // empty')
+[ -n "$lead" ] || { echo "bond-pause: no lead is running for $root" >&2; exit 1; }
+
+agents=$(echo "$all" | jq -r --arg lead "$lead" --arg task "$task" '.[]
+  | select(.parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer")))
+  | select($task == "" or .labels.task == $task) | .address')
+[ -n "$task" ] || agents="$agents $lead"
+
+state() { echo "$all" | jq -r --arg t "$1" '.[] | select(.address == $t) | '"$2"; }
+
+for t in $agents; do
+  if [ "$action" = pause ]; then
+    [ -z "$(state "$t" '.labels.paused // empty')" ] || continue
+
+    # Only a working turn is stopped; a dialog waiting for a person is left alone.
+    if [ "$(state "$t" '.status.state // empty')" = working ]; then
+      hc interrupt "$t" >/dev/null 2>&1 || true
+      hc label "$t" paused=turn >/dev/null
+    else
+      hc label "$t" paused=idle >/dev/null
+    fi
+  else
+    was=$(state "$t" '.labels.paused // empty')
+    [ -n "$was" ] || continue
+    hc label "$t" paused= >/dev/null
+
+    [ "$was" = turn ] || continue
+    if [ "$t" = "$lead" ]; then
+      hc send "$t" "Resumed by your user. Your agents were told to carry on. Continue the round." >/dev/null || true
+    else
+      hc send "$t" "Resumed by your user. Carry on from where you stopped." >/dev/null || true
+    fi
+  fi
+done
+
+[ -n "$task" ] || exit 0
+
+if [ "$action" = pause ]; then
+  hc send "$lead" "Your user paused task $task. Its agents are stopped: do not message, wait on or replace them until you are told it is resumed. Carry on with the other tasks." >/dev/null || true
+else
+  hc send "$lead" "Your user resumed task $task. Its agents were told to carry on." >/dev/null || true
+fi

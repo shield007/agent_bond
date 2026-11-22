@@ -51,6 +51,35 @@ export default class Bond extends View {
       .filter((t) => t.cwd === lead.cwd || t.cwd?.startsWith(lead.cwd + "/"));
   }
 
+  // Pausing stops working turns; resuming tells them to carry on. Without a task: everyone.
+  button(lead, task, paused) {
+    const c = theme();
+    const key = `${lead.address}:${task}`;
+    const busy = this.acting === key;
+
+    return div().id(`bond-pause-${key}`).flex_none().px(6).rounded(4).border(1).border_color(c.border)
+      .text_color(paused ? c.working : c.muted).hover((s) => s.bg(c.hover))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (this.acting) return;
+
+        this.acting = key;
+        cx.notify();
+        cx.spawn(async (cx) => {
+          try {
+            await exec("bash", ["-lc", `bond-pause ${paused ? "resume" : "pause"} ${task}`],
+              { cwd: lead.cwd, on: machineOf(lead.address), timeout: 120000 });
+          } catch (e) {
+            this.progress[lead.address] = { ...this.progress[lead.address], error: String(e) };
+          }
+
+          this.acting = null;
+          cx.notify();
+        });
+      })
+      .child(busy ? "…" : paused ? "Resume" : "Pause");
+  }
+
   row(t) {
     const c = theme();
     const role = [t.labels?.role ?? t.name ?? "program", t.labels?.lens].filter(Boolean).join(" ");
@@ -61,7 +90,8 @@ export default class Bond extends View {
       .on_click(() => run("agent.focus", { terminal: t.address }))
       .child(div().w(8).h(8).rounded(4).flex_none().bg(c[t.status] ?? c.unknown))
       .child(div().flex_1().truncate().text_color(c.foreground).child(role + round))
-      .child(div().flex_none().text_color(c.dim).child(`${t.status ?? "running"} · ${idOf(t.address)}`));
+      .child(div().flex_none().text_color(t.labels?.paused ? c.working : c.dim)
+        .child(`${t.labels?.paused ? "paused" : t.status ?? "running"} · ${idOf(t.address)}`));
   }
 
   step(label, done, total, current) {
@@ -118,7 +148,8 @@ export default class Bond extends View {
         .child(div().w(10).h(10).rounded(5).flex_none().bg(c[lead.status] ?? c.unknown))
         .child(div().flex_1().truncate().font_semibold().text_color(c.foreground)
           .child(lead.cwd.split("/").pop()))
-        .child(div().flex_none().text_color(c.dim).child(`lead ${lead.status ?? ""} · ${idOf(lead.address)}`)))
+        .child(div().flex_none().text_color(c.dim).child(`lead ${lead.status ?? ""} · ${idOf(lead.address)}`))
+        .child(this.button(lead, "", Boolean(lead.labels?.paused))))
       .when(Boolean(lead.labels?.doing), (el) =>
         el.child(div().text_color(c.muted).child(lead.labels.doing)))
       .when(lead.status === "blocked", (el) =>
@@ -134,6 +165,8 @@ export default class Bond extends View {
         v_flex().gap(1)
           .child(h_flex().px(8).pt(4).gap(8)
             .child(div().flex_1().truncate().text_color(c.muted).font_semibold().child(task.id))
+            .when(team.some((t) => t.labels?.task === task.id), (el) =>
+              el.child(this.button(lead, task.id, team.some((t) => t.labels?.task === task.id && t.labels?.paused))))
             .child(div().flex_none().text_color(c.dim).child(
               `code ${mark(task.code)} · tests ${mark(task.test)} · reviews ${task.passed}/${task.reviews}`
               + ` · merged ${mark(task.merged)}`)))

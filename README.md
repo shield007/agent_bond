@@ -27,7 +27,7 @@ From this repo:
 ```sh
 mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" "$PWD/bond-pause" ~/.local/bin/
 cp config.example ~/.config/agent_bond/config
 ```
 
@@ -55,6 +55,10 @@ bond "Add rate limiting to the public API"
 5. Finished tasks are merged into the branch you were on. Nothing is pushed.
 
 Later requests go to the same lead in its tab; each is a new round of the same loop.
+
+To stop and come back later, pause: `bond-pause pause` stops the lead and every agent mid-turn,
+`bond-pause pause <task>` only that task's agents, and `bond-pause resume [task]` tells them to
+carry on. Nothing is lost. The panel has the same as buttons.
 
 An agent that needs you shows as `blocked`. Open its tab and answer.
 
@@ -100,7 +104,8 @@ To let workers run your tools without prompts, allow them in the target repo's
 ## Herdr panel
 
 A live view of the same thing inside Herdr: each lead with its status and what it is doing, the
-round's checklist with ticks and counts, each task with its agents, and anything waiting on you. Click a row to go to
+round's checklist with ticks and counts, each task with its agents, anything waiting on you, and
+Pause/Resume buttons for the whole team or one task. Click a row to go to
 that agent.
 
 Herdr loads mods from its own config folder, so copy the mod there. Under WSL that folder is in

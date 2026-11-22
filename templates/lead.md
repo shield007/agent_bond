@@ -139,6 +139,10 @@ Say what you are doing, in one short line, whenever it changes (interviewing, wa
 approval, wave 2 building, round 2 fixes on <task>, done): `hc label $HC_TERMINAL_ID doing="..."`.
 The Herdr panel shows it.
 
+Your user can pause and resume from the panel. An agent with a `paused` label is theirs to
+restart: do not message it, wait on it or replace it. You are told when a task is paused or
+resumed.
+
 ## Rules
 
 - Workers report to you; they do not talk to each other or spawn agents.
