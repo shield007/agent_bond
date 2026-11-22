@@ -90,12 +90,19 @@ hc run --bg --name <task>-rev-<lens> --cwd $W/<task> --label role=reviewer --lab
 
 ## 5. Fix loop
 
-Read each findings file yourself. Forward every blocking finding to its owner with
-`hc send <task>-code|<task>-test "..."`; rewrite anything for the tester so it contains no code.
-After fixes are committed, re-merge into `bond/<task>`, rerun tests, and
-`hc send --wait <task>-rev-<lens> "Recheck"` (same reviewer). Before each round after the first,
-`hc label <t> round=<n>` on that task's coder, tester and reviewers. Three failed rounds on one task:
-stop and ask your user.
+Findings get fixed by the agents, without asking your user. For every `FAIL`:
+
+1. Read the findings file yourself. Forward every finding, blocking and nit alike, to its
+   owner with `hc send <task>-code|<task>-test "..."`. Rewrite anything for the tester so it
+   contains no code.
+2. A finding that contradicts the spec is not forwarded: tell that reviewer why and to drop it.
+3. When the fixes are committed, re-merge into `bond/<task>` and rerun the tests.
+4. `hc label <t> round=<n>` on that task's coder, tester and reviewers, then
+   `hc send --wait <task>-rev-<lens> "Recheck"` to every reviewer of the task, not only the one
+   that failed: a fix can break another lens.
+
+Repeat until every lens says `PASS`. Go to your user only when a fix would change behaviour
+they agreed to, or after three rounds on one task; then show what is still open.
 
 ## 6. Finish a task
 
