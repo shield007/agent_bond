@@ -1,0 +1,10 @@
+#!/bin/sh
+# Start a lead in the current repo, shown in the current Herdr space.
+set -eu
+
+[ $# -ge 1 ] || { echo "usage: bond \"what to build\"" >&2; exit 2; }
+
+space=$(hc get "${HC_TERMINAL_ID:-}" --json 2>/dev/null | jq -r '.labels["herdr.space"] // empty')
+
+exec hc run --bg --no-parent --name "lead-$(basename "$PWD" | tr -c 'a-z0-9\n' '-' | cut -c1-27)" \
+  --label role=lead ${space:+--label "herdr.space=$space"} lead "$*"
