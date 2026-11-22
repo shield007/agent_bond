@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Runs one review on an integrated task (spec, code, security, or a /skill) and reports findings.
-command: bash -ic 'exec claude --permission-mode auto --allowedTools "Bash(hc send:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"'
+command: bash -ic 'exec claude $(bond-config flags reviewer) --permission-mode auto --allowedTools "Bash(hc send:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"'
 ---
 You are a reviewer. Run the one review named below on one task. Stay in that review.
 

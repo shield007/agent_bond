@@ -8,15 +8,6 @@ root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
 cd "$root"
 base=$(git branch --show-current)
 
-setting() {
-  for f in .bond/config "${XDG_CONFIG_HOME:-$HOME/.config}/agent_bond/config"; do
-    [ -f "$f" ] || continue
-    v=$(sed -n "s/^$1 *= *//p" "$f" | tail -n 1)
-    [ -n "$v" ] && { echo "$v"; return; }
-  done
-  echo "$2"
-}
-
 slug() { echo "$1" | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//'; }
 has() { git rev-parse -q --verify "refs/heads/$1" >/dev/null; }
 within() { has "$1" && has "$2" && git merge-base --is-ancestor "$1" "$2"; }
@@ -56,12 +47,12 @@ for task; do
   within "bond/$task-code" "bond/$task" && within "bond/$task-test" "bond/$task" && integrated=1
   [ $integrated = 1 ] && within "bond/$task" "$base" && merged=1
 
-  for review in $(setting reviews "spec code"); do
+  for review in $(bond-config reviews); do
     reviews=$((reviews + 1))
     [ "$(head -n 1 ".bond/reviews/$task-$(slug "$review").md" 2>/dev/null)" = PASS ] && passed=$((passed + 1))
   done
 
-  for review in $(setting risky_reviews security); do
+  for review in $(bond-config risky_reviews); do
     f=.bond/reviews/$task-$(slug "$review").md
     [ -f "$f" ] || continue
     reviews=$((reviews + 1))

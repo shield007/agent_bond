@@ -10,3 +10,17 @@ risky_reviews = security
 
 # Most coders, testers and reviewers working at the same time, per lead.
 max_agents = 8
+
+# Model per role: a Claude Code alias (fable, opus, sonnet, haiku), a full model name, or
+# "default" for whatever your Claude Code uses. Planning and reviewing decide the outcome and
+# are small; coding and test writing are most of the tokens.
+model_lead = opus
+model_coder = sonnet
+model_tester = sonnet
+model_reviewer = opus
+
+# Effort per role: low, medium, high, xhigh, max, or "default".
+effort_lead = default
+effort_coder = default
+effort_tester = default
+effort_reviewer = default

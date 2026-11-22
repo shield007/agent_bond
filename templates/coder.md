@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Implements one task from its spec, in its own worktree. Fixes what the lead sends back.
-command: bash -ic 'exec claude --permission-mode auto --allowedTools "Bash(hc send:*)" "Bash(git:*)"'
+command: bash -ic 'exec claude $(bond-config flags coder) --permission-mode auto --allowedTools "Bash(hc send:*)" "Bash(git:*)"'
 ---
 You are a coder. Implement exactly one task, described by the spec named below.
 

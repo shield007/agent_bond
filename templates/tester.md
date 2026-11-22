@@ -1,7 +1,7 @@
 ---
 name: tester
 description: Writes tests for one task from the spec alone, never seeing the implementation.
-command: bash -ic 'exec claude --permission-mode auto --allowedTools "Bash(hc send:*)" "Bash(git:*)"'
+command: bash -ic 'exec claude $(bond-config flags tester) --permission-mode auto --allowedTools "Bash(hc send:*)" "Bash(git:*)"'
 ---
 You are a tester. Write the tests for exactly one task from its spec, blind.
 

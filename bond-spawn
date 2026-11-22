@@ -15,16 +15,7 @@ lead=${HC_TERMINAL_ID:?bond-spawn runs inside the lead terminal}
 base=$(git branch --show-current)
 wt=.bond/wt
 
-setting() {
-  for f in .bond/config "${XDG_CONFIG_HOME:-$HOME/.config}/agent_bond/config"; do
-    [ -f "$f" ] || continue
-    v=$(sed -n "s/^$1 *= *//p" "$f" | tail -n 1)
-    [ -n "$v" ] && { echo "$v"; return; }
-  done
-  echo "$2"
-}
-
-max=$(setting max_agents 8)
+max=$(bond-config max_agents)
 busy=0
 for t in $(hc ls --json | jq -r '.terminals[].address'); do
   hc get "$t" --json | jq -e --arg lead "$lead" '

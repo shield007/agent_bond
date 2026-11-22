@@ -1,0 +1,42 @@
+#!/bin/sh
+# Print one agent_bond setting:
+#   bond-config <key>             e.g. reviews, max_agents, model_coder
+#   bond-config flags <role>      the claude flags for lead, coder, tester or reviewer
+# Read from .bond/config of the repo you are in, then ~/.config/agent_bond/config, then the
+# defaults below. A model or effort of "default" leaves the choice to Claude Code.
+set -eu
+
+defaults='reviews = spec code
+risky_reviews = security
+max_agents = 8
+model_lead = opus
+model_coder = sonnet
+model_tester = sonnet
+model_reviewer = opus
+effort_lead = default
+effort_coder = default
+effort_tester = default
+effort_reviewer = default'
+
+[ $# -ge 1 ] || { sed -n '2,4p' "$0" | cut -c3- >&2; exit 2; }
+
+root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null)" 2>/dev/null || true)
+
+setting() {
+  for f in "$root/.bond/config" "${XDG_CONFIG_HOME:-$HOME/.config}/agent_bond/config"; do
+    [ -f "$f" ] || continue
+    v=$(sed -n "s/^$1 *= *//p" "$f" | tail -n 1)
+    [ -n "$v" ] && { echo "$v"; return; }
+  done
+  echo "$defaults" | sed -n "s/^$1 = //p"
+}
+
+if [ "$1" = flags ]; then
+  for flag in model effort; do
+    v=$(setting "${flag}_$2")
+    [ -z "$v" ] || [ "$v" = default ] || printf -- '--%s %s ' "$flag" "$v"
+  done
+  exit 0
+fi
+
+setting "$1"

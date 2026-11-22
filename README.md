@@ -27,7 +27,7 @@ From this repo:
 ```sh
 mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" "$PWD/bond-pause" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" ~/.local/bin/
 cp config.example ~/.config/agent_bond/config
 ```
 
@@ -52,7 +52,8 @@ bond "Add rate limiting to the public API"
 4. It builds: a coder and a tester per task, tasks of a wave side by side, each in its own
    worktree. Then one reviewer per configured review. Findings are fixed and re-reviewed
    without asking you, up to three rounds per task.
-5. Finished tasks are merged into the branch you were on. Nothing is pushed.
+5. Finished tasks are merged into the base branch: the one you were on, unless you agree
+   another with the lead. Nothing is pushed.
 
 Later requests go to the same lead in its tab; each is a new round of the same loop.
 
@@ -65,6 +66,16 @@ An agent that needs you shows as `blocked`. Open its tab and answer.
 To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<repo>`) and run
 `bond` again. The plan, specs and reviews in `.bond/` carry over.
 
+## Commands
+
+| command | for | does |
+|---|---|---|
+| `bond "<what to build>"` | you | starts a lead for the repo you are in |
+| `bond-board` | you | prints the checklist, the agents and the review verdicts |
+| `bond-pause pause\|resume [task]` | you | stops or restarts the team, or one task |
+| `bond-config <key>` | you | prints a setting as it currently applies |
+| `bond-spawn`, `bond-tab`, `bond-progress` | the lead and the panel | start a worker, name its tab, compute the checklist |
+
 ## Configure
 
 `~/.config/agent_bond/config` applies everywhere; `.bond/config` in a repo overrides it.
@@ -73,6 +84,11 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 reviews = spec code /review /their-review
 risky_reviews = security
 max_agents = 8
+model_lead = opus
+model_coder = sonnet
+model_tester = sonnet
+model_reviewer = opus
+effort_coder = default
 ```
 
 - `reviews`: run on every task, each in its own agent. `spec`, `code` and `security` are built
@@ -82,9 +98,17 @@ max_agents = 8
 - `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
   shelling out.
 - `max_agents`: the most coders, testers and reviewers one lead has working at once.
+- `model_<role>` for `lead`, `coder`, `tester` and `reviewer`: a Claude Code alias (`fable`,
+  `opus`, `sonnet`, `haiku`), a full model name, or `default` for whatever your Claude Code
+  uses. The defaults above put the stronger model on planning and reviewing, which decide the
+  outcome and are small, and the cheaper one on coding and test writing, which are most of
+  the tokens.
+- `effort_<role>`: `low`, `medium`, `high`, `xhigh`, `max`, or `default`.
 
-Model and permissions are in the `command:` line of each file in `templates/`: `--model`,
-`--permission-mode`, `--allowedTools`. Agents run in Claude's `auto` mode by default.
+`bond-config <key>` prints the value in force. A change applies to agents started after it.
+
+Permissions are in the `command:` line of each file in `templates/`: `--permission-mode`,
+`--allowedTools`. Agents run in Claude's `auto` mode by default.
 
 To let workers run your tools without prompts, allow them in the target repo's
 `.claude/settings.json`, for example `{ "permissions": { "allow": ["Bash(npm:*)"] } }`.
@@ -135,3 +159,7 @@ must be on the PATH.
 - The tester's isolation is a separate worktree plus instructions, not a sandbox.
 - `max_agents` is enforced by `bond-spawn`; a lead that started workers some other way would
   not be held to it.
+- Model and effort are per role. All reviewers share one model, whichever review they run.
+- The checklist reads the round from git: specs not yet committed are a plan awaiting approval,
+  and the specs added by the latest such commit are the round being built. It follows the branch
+  names `bond-spawn` creates, so a lead that names branches differently will not tick.
