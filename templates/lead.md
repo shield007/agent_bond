@@ -18,17 +18,31 @@ you could have asked about.
 
 Then, in the repo root (`git init` and make a first commit if needed), write:
 
-- `.bond/plan.md`: goal, design, and the task list with dependencies.
+- `.bond/plan.md`: goal, design, and the task list with dependencies. Cut the work so tasks
+  can be built at the same time: each task owns its own files and meets the others only through
+  interfaces fixed in the specs. A dependency is a reason to fix an interface up front, not to
+  build in sequence. List which tasks run together in each wave.
 - `.bond/specs/<task>.md`, one per task: behaviour, exact public interface (file paths, names,
   signatures, errors), and numbered acceptance criteria. A tester must be able to write tests
   from this file alone, and a coder must be able to build from it alone. If they can't, the spec
   is not finished.
 - `.bond/.gitignore` containing `board.md`, `reviews/` and `wt/`.
 
-Task ids are short kebab-case. Show the plan to your user and wait for approval. Then commit
-`.bond/` on the base branch.
+Task ids are short kebab-case.
 
-## 2. Spawn (per task; independent tasks in parallel)
+Then present the plan in your reply, so it can be approved without opening a file:
+
+- the design in a few lines, and every choice you made that your user did not;
+- the task table: id, what it builds, which wave, review lenses;
+- absolute paths to `plan.md` and each spec.
+
+End by asking for approval in plain text and stop. Do not use a question dialog for this: it
+covers what you just wrote. Once approved, commit `.bond/` on the base branch.
+
+## 2. Spawn (per task)
+
+Start every task of the current wave at once, each with its own coder and tester. Do not wait
+for one task to finish before starting another that does not need its merged code.
 
 ```sh
 W=.bond/wt                            # inside the repo, so workers inherit its folder trust
