@@ -1,56 +1,69 @@
 # agent_bond
 
-Plan → code and blind tests in parallel → review against the plan → fix loop, on herdr-core.
+A team of Claude Code agents on herdr-core: a lead plans the work with
+you, then coders and testers build each task in parallel from the same spec, reviewers check
+the result, and findings go back to be fixed until every review passes.
 
-It is four `hc` templates and a launcher. No daemon, no state beyond git and `.bond/`.
+It is four `hc` templates, a few shell scripts and an optional Herdr panel. There is no daemon
+and no state beyond git and a `.bond/` folder in the repo being worked on.
 
-| template   | does                                                             |
-|------------|------------------------------------------------------------------|
-| `lead`     | plans, writes specs, spawns the others, integrates, routes fixes |
-| `coder`    | implements one task from its spec                                |
-| `tester`   | writes that task's tests from the spec only                      |
-| `reviewer` | one review per terminal: `spec`, `code`, `security` or a `/skill` |
+| role       | does                                                                 |
+|------------|----------------------------------------------------------------------|
+| `lead`     | interviews you, writes the plan and specs, spawns and directs the rest |
+| `coder`    | implements one task from its spec                                    |
+| `tester`   | writes that task's tests from the spec only, never seeing the code   |
+| `reviewer` | runs one review: `spec`, `code`, `security`, or a `/skill` of yours  |
+
+## Requirements
+
+- herdr-core (`hc`) and, for tabs and the panel, the Herdr desktop app
+- Claude Code (`claude`) on the PATH of your interactive shell
+- `git`, `jq`
 
 ## Install
 
+From this repo:
+
 ```sh
+mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
 ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" ~/.local/bin/
-mkdir -p ~/.config/agent_bond && cp config.example ~/.config/agent_bond/config
+cp config.example ~/.config/agent_bond/config
 ```
 
-Optional Herdr panel (who is doing what, live; click a row to go to that agent). `bond` opens
-it beside the lead. Herdr reads
-mods from its own config folder, on Windows that is the Windows home, so copy it there:
+Check it: `hc templates` lists `lead`, `coder`, `tester` and `reviewer`.
 
-```sh
-cp -r mods/bond ~/.config/herdr-app/mods/      # WSL: /mnt/c/Users/<you>/.config/herdr-app/mods/
-```
+If `~/.config/herdr-core/templates` already exists, link the four files in `templates/` into
+it instead.
 
-## Use
+## Run
 
-In a Herdr pane, inside the repo to work on:
+In a Herdr pane, inside the git repo to work on:
 
 ```sh
 bond "Add rate limiting to the public API"
 ```
 
-The lead opens as a tab in the same space, shows you a plan, and waits for approval.
+1. A lead opens in a tab named `lead · <repo>`. The first time in a repo, Claude asks whether
+   you trust the folder; answer it in that tab and the task is delivered afterwards.
+2. The lead interviews you. Answer its questions in its tab.
+3. It writes `.bond/plan.md` and one spec per task, presents the plan and asks for approval.
+   Type your approval, or what to change.
+4. It builds: a coder and a tester per task, tasks of a wave side by side, each in its own
+   worktree. Then one reviewer per configured review. Findings are fixed and re-reviewed
+   without asking you, up to three rounds per task.
+5. Finished tasks are merged into the branch you were on. Nothing is pushed.
 
-## Who is doing what, where
+Later requests go to the same lead in its tab; each is a new round of the same loop.
 
-- Herdr: every agent is a tab in the lead's space, titled by role and task: `lead · <repo>`,
-  `coder · <task>`, `tester · <task>`, `reviewer <review> · <task>`.
-- `hc ls`: live status of every terminal; labels `role=` and `task=`.
-- `bond-board`, run in the repo: task, role, terminal, status, round, tab, worktree and branch
-  for every live terminal, plus every review verdict. Derived from `hc` and git each time.
-- `.bond/plan.md`, `.bond/specs/`, `.bond/reviews/`: the plan, the contracts, the findings.
+An agent that needs you shows as `blocked`. Open its tab and answer.
 
-Worktrees live in `.bond/wt/`, on branches `bond/<task>[-code|-test]`.
+To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<repo>`) and run
+`bond` again. The plan, specs and reviews in `.bond/` carry over.
 
-## Reviews and limits
+## Configure
 
-`~/.config/agent_bond/config`, or `.bond/config` in a repo to override it:
+`~/.config/agent_bond/config` applies everywhere; `.bond/config` in a repo overrides it.
 
 ```
 reviews = spec code /review /their-review
@@ -58,15 +71,60 @@ risky_reviews = security
 max_agents = 8
 ```
 
-Every name in `reviews` runs on every task, each in its own agent; a name starting with `/` is
-a Claude Code skill or command. A task merges only when all of them pass; findings from any of
-them go back to the coder or tester. `max_agents` caps how many workers one lead has working
-at once.
+- `reviews`: run on every task, each in its own agent. `spec`, `code` and `security` are built
+  in. A name starting with `/` is a Claude Code skill or command, which must be installed where
+  Claude Code finds it (your user skills, or the repo's `.claude/`). A task merges only when all
+  of them pass; findings from any of them go back to the coder or tester.
+- `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
+  shelling out.
+- `max_agents`: the most coders, testers and reviewers one lead has working at once.
 
-## Knobs
+Model and permissions are in the `command:` line of each file in `templates/`: `--model`,
+`--permission-mode`, `--allowedTools`. Agents run in Claude's `auto` mode by default.
 
-All in the `command:` line of each template: model (`--model`), permissions
-(`--permission-mode`, `--allowedTools`). Agents run in Claude's `auto` mode; one that still
-needs a person shows as `blocked` in its tab.
+To let workers run your tools without prompts, allow them in the target repo's
+`.claude/settings.json`, for example `{ "permissions": { "allow": ["Bash(npm:*)"] } }`.
 
-The `bash -ic` wrapper is there because herdr-core's own PATH may lack nvm and `~/.local/bin`.
+## See who is doing what
+
+- Tabs: every agent is a tab in the lead's space: `lead · <repo>`, `coder · <task>`,
+  `tester · <task>`, `reviewer <review> · <task>`.
+- `bond-board`, run in the repo: task, role, terminal, status, review round, tab, worktree and
+  branch of every live terminal, then every review verdict. Derived from `hc` and git each time.
+- `hc ls`: every live terminal with its status.
+- Files: `.bond/plan.md`, `.bond/specs/`, `.bond/reviews/`. Worktrees are in `.bond/wt/`, on
+  branches `bond/<task>`, `bond/<task>-code` and `bond/<task>-test`.
+
+## Herdr panel
+
+A live view of the same thing inside Herdr: each lead with its status and what it is doing, its
+tasks with their agents, anything waiting on you, and the review tally. Click a row to go to
+that agent.
+
+Herdr loads mods from its own config folder, so copy the mod there. Under WSL that folder is in
+the Windows home:
+
+```sh
+cp -r mods/bond ~/.config/herdr-app/mods/                  # Linux, macOS
+cp -r mods/bond /mnt/c/Users/<you>/.config/herdr-app/mods/ # WSL
+herdr-app check <that folder>/bond                         # prints "check passed"; WSL: give the Windows path
+```
+
+Once installed, `bond` opens the panel to the right of each lead it starts. To open it beside
+any pane yourself:
+
+```sh
+herdr-app do pane.split --direction right --mod bond
+```
+
+Repeat the copy after updating this repo; Herdr reloads the mod when its files change. Under
+WSL, `bond` finds `herdr-app.exe` in `AppData/Local/Programs/herdr-app`; elsewhere `herdr-app`
+must be on the PATH.
+
+## Notes
+
+- Templates start Claude through `bash -ic`, because herdr-core's own PATH may lack what your
+  shell adds (nvm, `~/.local/bin`).
+- The tester's isolation is a separate worktree plus instructions, not a sandbox.
+- `max_agents` is enforced by `bond-spawn`; a lead that started workers some other way would
+  not be held to it.
