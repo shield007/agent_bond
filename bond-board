@@ -40,6 +40,14 @@ for t in $(hc ls --json | jq -r '.terminals[].address'); do
     | "| " + join(" | ") + " |"'
 done | sort
 
+tokens=$(bond-tokens)
+if [ -n "$tokens" ]; then
+  echo
+  echo "| tokens | in | out | cached |"
+  echo "| --- | --- | --- | --- |"
+  echo "$tokens" | awk '{ printf "| %s %s | %s | %s | %s |\n", $1, $2, $3, $4, $5 }'
+fi
+
 reviews=$(ls "$root"/.bond/reviews/*.md "$root"/.bond/wt/*/.bond/reviews/*.md 2>/dev/null || true)
 [ -n "$reviews" ] || exit 0
 

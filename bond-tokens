@@ -1,0 +1,63 @@
+#!/bin/sh
+# Tokens used in the repo you are in, read from the session files of Claude Code and pi:
+#   bond-tokens [task...]      default: the current round
+# Prints "agent <terminal> <in> <out> <cached>" per live terminal, then
+# "task <id> <in> <out> <cached>" for all that ran in the task's worktrees, finished agents included.
+# <in> is input sent fresh, cache writes included; <cached> is input read back from the cache.
+set -eu
+
+root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
+claude=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+pi=${PI_CODING_AGENT_SESSION_DIR:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/sessions}
+
+claude_dir() { echo "$claude/projects/$(echo "$1" | sed 's/[^A-Za-z0-9]/-/g')"; }
+pi_dir() { echo "$pi/--$(echo "$1" | sed 's|^/||; s|[/:]|-|g')--"; }
+
+# Claude Code repeats a message's usage on each of its lines, so usage is kept once per message.
+count() {
+  cat /dev/null "$@" 2>/dev/null | grep '"usage"' | jq -rnR '
+    reduce (inputs | fromjson? | select(.message.usage != null)) as $l ({};
+      .[$l.message.id // $l.id // $l.uuid] = ($l.message.usage | [
+        (.input_tokens // .input // 0) + (.cache_creation_input_tokens // .cacheWrite // 0),
+        .output_tokens // .output // 0,
+        .cache_read_input_tokens // .cacheRead // 0 ]))
+    | [.[]] | [range(3) as $i | map(.[$i]) | add // 0] | join(" ")'
+}
+
+session_files() {
+  for pid in $(echo "$1" | jq -r '.foreground.pid // empty, .pid // empty'); do
+    f=$claude/sessions/$pid.json
+    [ -f "$f" ] || continue
+
+    d=$(claude_dir "$(jq -r .cwd "$f")")/$(jq -r .sessionId "$f")
+    echo "$d.jsonl" "$d"/subagents/*.jsonl
+    return
+  done
+
+  # pi does not say which session a process writes: take the first one started in the
+  # terminal's folder after the terminal was.
+  d=$(pi_dir "$(echo "$1" | jq -r .cwd)")
+  since=$(echo "$1" | jq -r '.created_ms / 1000 | strftime("%Y-%m-%dT%H-%M-%S")')
+  f=$(ls "$d" 2>/dev/null | awk -v since="$since" '$0 >= since { print; exit }')
+  [ -z "$f" ] || echo "$d/$f"
+}
+
+for t in $(hc ls --json | jq -r '.terminals[].address | select(contains("/") | not)'); do
+  j=$(hc get "$t" --json)
+
+  case "$(echo "$j" | jq -r .cwd)/" in "$root"/*) ;; *) continue ;; esac
+
+  echo "agent $t $(count $(session_files "$j"))"
+done
+
+[ $# -gt 0 ] || set -- $(bond-progress | awk '$1 == "task" { print $2 }')
+
+for task; do
+  files=
+  for wt in "$task" "$task-code" "$task-test"; do
+    d=$(claude_dir "$root/.bond/wt/$wt")
+    files="$files $d/*.jsonl $d/*/subagents/*.jsonl $(pi_dir "$root/.bond/wt/$wt")/*.jsonl"
+  done
+
+  echo "task $task $(count $files)"
+done

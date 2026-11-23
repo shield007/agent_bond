@@ -5,15 +5,20 @@ import { exec, terminals, theme, run, checking } from "herdr";
 const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
 const idOf = (address) => address.split("/").pop();
 
+const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`);
+
 export default class Bond extends View {
   init(_props, cx) {
     this.progress = {};
     this.failed = {};
+    this.tokens = {};
 
     if (checking()) return;
 
     cx.timer.every(5000, (cx) => this.refresh(cx));
+    cx.timer.every(30000, (cx) => this.count(cx));
     this.refresh(cx);
+    this.count(cx);
   }
 
   leads() {
@@ -42,6 +47,38 @@ export default class Bond extends View {
 
       cx.notify();
     });
+  }
+
+  // Kept per terminal and task rather than replaced, so a count missed once does not blink out.
+  count(cx) {
+    cx.spawn(async (cx) => {
+      for (const lead of this.leads()) {
+        const machine = machineOf(lead.address);
+
+        try {
+          const r = await exec("bash", ["-lc", "bond-tokens"], { cwd: lead.cwd, on: machine, timeout: 60000 });
+          const tokens = (this.tokens[lead.address] ??= {});
+
+          for (const [kind, id, ...n] of r.stdout.trim().split("\n").map((line) => line.split(" "))) {
+            if (n.length < 3) continue;
+
+            const key = kind === "agent" ? (machine ? `${machine}/${id}` : id) : `task ${id}`;
+            const [input, out, cached] = n.map(Number);
+            tokens[key] = { in: input, out, cached };
+          }
+        } catch (e) {
+          // The panel works without counts, such as where bond-tokens is not installed.
+        }
+      }
+
+      cx.notify();
+    });
+  }
+
+  used(lead, key) {
+    const tokens = this.tokens[lead.address]?.[key];
+
+    return tokens && tokens.in + tokens.out > 0 ? `${short(tokens.in + tokens.out)} · ` : "";
   }
 
   team(lead) {
@@ -83,7 +120,7 @@ export default class Bond extends View {
       .child(busy ? "…" : paused ? "Resume" : "Pause");
   }
 
-  row(t) {
+  row(lead, t) {
     const c = theme();
     const role = [t.labels?.role ?? t.name ?? "program", t.labels?.lens].filter(Boolean).join(" ");
     const round = t.labels?.round ? ` · round ${t.labels.round}` : "";
@@ -94,7 +131,8 @@ export default class Bond extends View {
       .child(div().w(8).h(8).rounded(4).flex_none().bg(c[t.status] ?? c.unknown))
       .child(div().flex_1().truncate().text_color(c.foreground).child(role + round))
       .child(div().flex_none().text_color(t.labels?.paused ? c.working : c.dim)
-        .child(`${t.labels?.paused ? "paused" : t.status ?? "running"} · ${idOf(t.address)}`));
+        .child(`${this.used(lead, t.address)}${t.labels?.paused ? "paused" : t.status ?? "running"}`
+          + ` · ${idOf(t.address)}`));
   }
 
   step(label, done, total, current) {
@@ -136,6 +174,22 @@ export default class Bond extends View {
     return rows.map(([label, done, total], i) => this.step(label, done, total, i === current));
   }
 
+  // The round's tasks, finished agents included, plus the live agents outside them.
+  total(lead, tasks, others) {
+    const c = theme();
+    const tokens = this.tokens[lead.address] ?? {};
+    const keys = [...tasks.map((task) => `task ${task.id}`), ...[lead, ...others].map((t) => t.address)];
+    const parts = keys.map((key) => tokens[key]).filter(Boolean);
+    const sum = (key) => parts.reduce((n, t) => n + t[key], 0);
+
+    if (sum("in") + sum("out") === 0) return [];
+
+    return [h_flex().px(8).gap(8)
+      .child(div().flex_1().text_color(c.dim).child("Tokens"))
+      .child(div().flex_none().text_color(c.dim)
+        .child(`${short(sum("in"))} in · ${short(sum("out"))} out · ${short(sum("cached"))} cached`))];
+  }
+
   section(lead) {
     const c = theme();
     const team = this.team(lead);
@@ -151,7 +205,8 @@ export default class Bond extends View {
         .child(div().w(10).h(10).rounded(5).flex_none().bg(c[lead.status] ?? c.unknown))
         .child(div().flex_1().truncate().font_semibold().text_color(c.foreground)
           .child(lead.cwd.split("/").pop()))
-        .child(div().flex_none().text_color(c.dim).child(`lead ${lead.status ?? ""} · ${idOf(lead.address)}`))
+        .child(div().flex_none().text_color(c.dim)
+          .child(`${this.used(lead, lead.address)}lead ${lead.status ?? ""} · ${idOf(lead.address)}`))
         .child(this.button(lead, "", Boolean(lead.labels?.paused))))
       .when(Boolean(lead.labels?.doing), (el) =>
         el.child(div().text_color(c.muted).child(lead.labels.doing)))
@@ -163,7 +218,7 @@ export default class Bond extends View {
           .child(`Needs you: ${waiting.map((t) => t.name ?? idOf(t.address)).join(", ")}`)))
       .children([progress?.error, this.failed[lead.address]].filter(Boolean).map((error) =>
         div().text_color(c.blocked).child(error)))
-      .child(v_flex().gap(3).children(this.steps(lead)))
+      .child(v_flex().gap(3).children(this.steps(lead)).children(this.total(lead, tasks, others)))
       .children(tasks.map((task) =>
         v_flex().gap(1)
           .child(h_flex().px(8).pt(4).gap(8)
@@ -171,13 +226,13 @@ export default class Bond extends View {
             .when(team.some((t) => t.labels?.task === task.id), (el) =>
               el.child(this.button(lead, task.id, team.some((t) => t.labels?.task === task.id && t.labels?.paused))))
             .child(div().flex_none().text_color(c.dim).child(
-              `code ${mark(task.code)} · tests ${mark(task.test)} · reviews ${task.passed}/${task.reviews}`
-              + ` · merged ${mark(task.merged)}`)))
-          .children(team.filter((t) => t.labels?.task === task.id).map((t) => this.row(t)))))
+              `${this.used(lead, `task ${task.id}`)}code ${mark(task.code)} · tests ${mark(task.test)}`
+              + ` · reviews ${task.passed}/${task.reviews} · merged ${mark(task.merged)}`)))
+          .children(team.filter((t) => t.labels?.task === task.id).map((t) => this.row(lead, t)))))
       .when(others.length > 0, (el) =>
         el.child(v_flex().gap(1)
           .child(div().px(8).pt(4).text_color(c.muted).font_semibold().child("other"))
-          .children(others.map((t) => this.row(t)))));
+          .children(others.map((t) => this.row(lead, t)))));
   }
 
   render() {

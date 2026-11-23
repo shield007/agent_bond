@@ -29,7 +29,7 @@ From this repo:
 ```sh
 mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" ~/.local/bin/
 cp config.example ~/.config/agent_bond/config
 ```
 
@@ -75,7 +75,8 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 | command | for | does |
 |---|---|---|
 | `bond "<what to build>"` | you | starts a lead for the repo you are in |
-| `bond-board` | you | prints the checklist, the agents and the review verdicts |
+| `bond-board` | you | prints the checklist, the agents, the tokens used and the review verdicts |
+| `bond-tokens [task...]` | you and the panel | prints the tokens used per live agent and per task |
 | `bond-pause pause\|resume [task]` | you | stops or restarts the team, or one task |
 | `bond-config <key>`, `bond-config <role> <key>`, `bond-config command <role>` | you | prints a setting, or a role's launch command, as it currently applies |
 | `bond-spawn`, `bond-tab`, `bond-progress` | the lead and the panel | start a worker, name its tab, compute the checklist |
@@ -193,8 +194,12 @@ models; raise the server's context as far as your memory allows.
   `tester · <task>`, `reviewer <review> · <task>`.
 - `bond-board`, run in the repo: the round's checklist (plan, implement, test, integrate,
   review, merge, each ticked once every task is through it), then task, role, terminal, status,
-  review round, tab, worktree and branch of every live terminal, then every review verdict.
-  Derived from `hc`, git and the findings files each time.
+  review round, tab, worktree and branch of every live terminal, then the tokens used and every
+  review verdict. Derived from `hc`, git, the findings files and the agents' session files each
+  time.
+- `bond-tokens`: tokens used by each live agent, and by each task of the round with its finished
+  agents included. `in` is input sent fresh, `out` what the model wrote, `cached` input read
+  back from the cache, which is most of the volume and the cheapest.
 - `hc ls`: every live terminal with its status.
 - Files: `.bond/plan.md`, `.bond/specs/`, `.bond/reviews/`. Worktrees are in `.bond/wt/`, on
   branches `bond/<task>`, `bond/<task>-code` and `bond/<task>-test`.
@@ -202,7 +207,8 @@ models; raise the server's context as far as your memory allows.
 ## Herdr panel
 
 A live view of the same thing inside Herdr: each lead with its status and what it is doing, the
-round's checklist with ticks and counts, each task with its agents, anything waiting on you, and
+round's checklist with ticks and counts, each task with its agents, the tokens each agent and
+task has used (input plus output; the total adds cached), anything waiting on you, and
 Pause/Resume buttons for the whole team or one task. Click a row to go to
 that agent.
 
@@ -241,6 +247,10 @@ must be on the PATH.
   not be held to it.
 - Agent, model and effort are per role. All reviewers share them, whichever review they run.
 - pi has no permission prompts: a role on pi runs whatever commands its model decides to.
+- Token counts are read from the session files Claude Code and pi keep under `~/.claude` and
+  `~/.pi/agent`, on the machine the agents run on. Neither format is a documented interface. pi
+  does not say which session a process writes, so a pi agent is matched by folder and start
+  time: reviewers on pi started together in one task may swap counts. Task totals are exact.
 - The checklist reads the round from git: specs not yet committed are a plan awaiting approval,
   and the specs added by the latest such commit are the round being built. It follows the branch
   names `bond-spawn` creates, so a lead that names branches differently will not tick.
