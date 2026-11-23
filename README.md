@@ -253,4 +253,5 @@ must be on the PATH.
   time: reviewers on pi started together in one task may swap counts. Task totals are exact.
 - The checklist reads the round from git: specs not yet committed are a plan awaiting approval,
   and the specs added by the latest such commit are the round being built. It follows the branch
-  names `bond-spawn` creates, so a lead that names branches differently will not tick.
+  names `bond-spawn` creates, so a lead that names branches differently will not tick. A round
+  whose branches are all gone counts as over: the checklist is empty until the next plan.

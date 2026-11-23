@@ -20,11 +20,12 @@ built() {
 }
 
 # The round is read from git: specs written but not yet committed are a plan awaiting approval;
-# otherwise it is the specs added by the latest commit that added any.
+# otherwise it is the specs added by the latest commit that added any. A committed round with
+# none of its branches is over and cleaned up, so the next one is still being planned.
 plan=1
 if [ $# -eq 0 ]; then
   drafts=$(git status --porcelain --untracked-files=all -- .bond/specs |
-    sed -n 's/^\(??\|A.\) \.bond\/specs\/\(.*\)\.md$/\2/p')
+    sed -nE 's/^(\?\?|A.) \.bond\/specs\/(.*)\.md$/\2/p')
 
   if [ -n "$drafts" ]; then
     plan=0
@@ -33,6 +34,12 @@ if [ $# -eq 0 ]; then
     commit=$(git log -1 --diff-filter=A --format=%H -- .bond/specs)
     [ -z "$commit" ] || set -- $(git show --diff-filter=A --name-only --format= "$commit" -- .bond/specs |
       sed -n 's/^\.bond\/specs\/\(.*\)\.md$/\1/p')
+
+    started=0
+    for task; do
+      [ -z "$(git branch --list "bond/$task" "bond/$task-code" "bond/$task-test")" ] || started=1
+    done
+    [ $started = 1 ] || set --
   fi
 fi
 
