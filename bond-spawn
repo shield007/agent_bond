@@ -73,6 +73,9 @@ case $role in
   *) usage ;;
 esac
 
+search=$(bond-search "$cwd")
+message="$message${search:+ $search}"
+
 space=$(hc get "$lead" --json | jq -r '.labels["herdr.space"] // empty')
 
 hc run --bg --json --name "$name" --cwd "$cwd" --label "role=$role" --label "$kind=$task" \

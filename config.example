@@ -13,6 +13,10 @@ risky_reviews = security
 # Most coders, testers and reviewers working at the same time, per lead.
 max_agents = 8
 
+# Code search by meaning for every agent: none or grepai. grepai needs Ollama running and
+# `grepai init` once in the repo root; bond indexes each worker's worktree as it starts.
+search = none
+
 # One section per role: lead, coder, tester, reviewer, researcher. Leave a key out to keep its
 # default.
 #   agent     claudecode or pi

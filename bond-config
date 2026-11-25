@@ -1,6 +1,6 @@
 #!/bin/sh
 # Print one agent_bond setting:
-#   bond-config <key>              a general setting: reviews, risky_reviews, max_agents
+#   bond-config <key>              a general setting: reviews, risky_reviews, max_agents, search
 #   bond-config <role> <key>       agent, model, provider or effort of lead, coder, tester,
 #                                  reviewer, researcher
 #   bond-config command <role>     the command that starts that role's agent
@@ -11,6 +11,7 @@ set -eu
 defaults='reviews = spec code
 risky_reviews = security
 max_agents = 8
+search = none
 
 [agent:lead]
 agent = claudecode
@@ -73,6 +74,7 @@ command_for() {
         reviewer) tools='"Bash(hc send:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"' ;;
         *) tools='"Bash(hc send:*)" "Bash(git:*)"' ;;
       esac
+      [ "$(setting "" search)" != grepai ] || tools="$tools \"Bash(grepai:*)\""
       echo "claude$(chosen "$1" model | sed 's/^/ --model /')$(chosen "$1" effort | sed 's/^/ --effort /')" \
         "--permission-mode auto --allowedTools $tools"
       ;;

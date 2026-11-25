@@ -30,7 +30,7 @@ From this repo:
 ```sh
 mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" "$PWD/bond-search" ~/.local/bin/
 cp config.example ~/.config/agent_bond/config
 ```
 
@@ -82,7 +82,7 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 | `bond-tokens [task...]` | you and the panel | prints the tokens used per live agent, task and open spike |
 | `bond-pause pause\|resume [task]` | you | stops or restarts the team, or one task |
 | `bond-config <key>`, `bond-config <role> <key>`, `bond-config command <role>` | you | prints a setting, or a role's launch command, as it currently applies |
-| `bond-spawn`, `bond-tab`, `bond-progress` | the lead and the panel | start a worker, name its tab, compute the checklist |
+| `bond-spawn`, `bond-tab`, `bond-progress`, `bond-search` | the lead and the panel | start a worker, name its tab, compute the checklist, ready code search |
 
 ## Configure
 
@@ -110,6 +110,8 @@ model = qwen3:14b
 - `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
   shelling out.
 - `max_agents`: the most coders, testers, reviewers and researchers one lead has working at once.
+- `search`: `none`, or `grepai` to give every agent code search by meaning. See
+  [Code search with grepai](#code-search-with-grepai).
 - `[agent:<role>]` for `lead`, `coder`, `tester`, `reviewer` and `researcher`. Leave out a
   section or a key to keep its default (`claudecode`, with `opus` for lead and reviewer and
   `sonnet` for coder, tester and researcher: the stronger model where judgement decides the
@@ -190,6 +192,24 @@ can use a model served on your own machine.
 The tester is the safest role to start with: it works from the spec alone and reviewers check
 what it writes. Keep the lead on Claude Code. Agent context is the usual limit for local
 models; raise the server's context as far as your memory allows.
+
+## Code search with grepai
+
+[grepai](https://github.com/yoanbernabeu/grepai) finds code by what it does rather than by
+name, and traces who calls what. It is off by default. To turn it on for a repo:
+
+1. Install grepai and have Ollama running with `nomic-embed-text` (`ollama pull nomic-embed-text`).
+2. In the repo root, run `grepai init --yes`. It adds `.grepai/` to `.gitignore`; commit that,
+   or revert it, since bond also adds `.grepai/` to the repo's `.git/info/exclude`.
+3. Set `search = grepai` in `.bond/config`, or in the global file for every repo.
+
+Then `bond` keeps a grepai watcher on the repo root for the lead, `bond-spawn` indexes each
+worker's worktree once in the background as it starts, and each agent's first message says how
+to search. Claude Code agents are allowed `grepai` commands. A tester's index holds only its own
+worktree, so search cannot show it the implementation. If grepai is missing or the repo has no
+index, agents start as usual and `bond-search` says why.
+
+The root watcher keeps running after the lead stops: `grepai watch --stop` in the repo ends it.
 
 ## See who is doing what
 

@@ -6,9 +6,13 @@ set -eu
 
 space=$(hc get "${HC_TERMINAL_ID:-}" --json 2>/dev/null | jq -r '.labels["herdr.space"] // empty')
 name="lead-$(basename "$PWD" | tr -c 'a-z0-9\n' '-' | cut -c1-27)"
+search=$(bond-search .)
+task="$*${search:+
+
+$search Workers get the same in their own worktrees.}"
 
 launch=$(hc run --bg --no-parent --name "$name" --label role=lead \
-  ${space:+--label "herdr.space=$space"} --json lead "$*")
+  ${space:+--label "herdr.space=$space"} --json lead "$task")
 echo "$launch"
 
 [ -z "$space" ] || bond-tab "$name" "lead · $(basename "$PWD")" panel >/dev/null || true
@@ -22,4 +26,4 @@ while [ "$(hc get "$name" --json | jq -r '.status.state // "starting"')" != idle
 
 template=$(dirname "$(readlink -f "$0")")/templates/lead.md
 hc send "$name" "$(sed '1,/^---$/d' "$template")
-$*"
+$task"

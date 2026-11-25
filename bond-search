@@ -1,0 +1,37 @@
+#!/bin/sh
+# Ready code search for an agent about to start in <dir>, when the config has search = grepai:
+#   bond-search <dir>
+# Prints the line to add to the agent's first message, or nothing when search is off or the repo
+# has no grepai index (run `grepai init` in the repo root once).
+set -eu
+
+[ "$(bond-config search)" = grepai ] || exit 0
+command -v grepai >/dev/null || { echo "bond-search: search = grepai, but grepai is not installed" >&2; exit 0; }
+
+dir=$(cd "$1" && pwd)
+common=$(readlink -f "$(git -C "$dir" rev-parse --git-common-dir)")
+root=$(dirname "$common")
+
+[ -f "$root/.grepai/config.yaml" ] || {
+  echo "bond-search: search = grepai, but $root has no index. Run 'grepai init' there once." >&2
+  exit 0
+}
+
+# grepai init would add .grepai/ to the worktree's .gitignore, where an agent could commit it.
+mkdir -p "$common/info"
+grep -qx '.grepai/' "$common/info/exclude" 2>/dev/null || echo '.grepai/' >> "$common/info/exclude"
+
+if [ "$dir" = "$root" ]; then
+  # The lead's checkout changes as tasks merge: keep it watched.
+  cd "$root"
+  grepai watch --status 2>/dev/null | grep -q '^Status: running' || grepai watch --background >/dev/null 2>&1 || true
+else
+  # A worker's worktree is indexed once as it starts; the agent knows what it changes itself.
+  mkdir -p "$dir/.grepai"
+  [ -f "$dir/.grepai/config.yaml" ] || cp "$root/.grepai/config.yaml" "$dir/.grepai/"
+  (cd "$dir" && nohup grepai index >/dev/null 2>&1 &)
+fi
+
+echo "Code search: grepai indexes this checkout by meaning. To find code, try" \
+  "\`grepai search \"<what the code does>\" -n 5\` before grep, and \`grepai trace callers <symbol>\`" \
+  "for who calls what. If it errors (Ollama not running), use grep."
