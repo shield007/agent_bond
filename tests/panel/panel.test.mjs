@@ -79,6 +79,9 @@ beforeEach(() => {
   herdr.terminals = [];
   herdr.runs = [];
   herdr.execs = [];
+  herdr.files = {};
+  herdr.reads = [];
+  herdr.props = undefined;
 });
 
 // --- Tests
@@ -261,6 +264,55 @@ test("Plan says whether it is being planned or waiting for approval", async () =
   const { bond } = await panel({ "bond-progress": { "/w/app": "plan 0\ntask a 0 0 0 0 2 0" } });
 
   assert.match(byId(bond.render(), "bond-step-app-Plan").tooltip, /Waiting for your approval\.$/);
+});
+
+test("hovering a task shows Spec, which opens its spec in a tab", async () => {
+  herdr.terminals = [lead("app", "working", "pc/t0")];
+  const { bond, cx } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask a 0 0 0 0 2 0" } });
+  assert.equal(byId(bond.render(), "bond-file-pc/t0-a"), undefined);
+
+  byId(bond.render(), "bond-task-pc/t0-a").hover(true, cx);
+  byId(bond.render(), "bond-file-pc/t0-a").click({ stop_propagation() {} }, cx);
+  assert.deepEqual(herdr.runs, [["tab.new", {
+    name: "spec · a", mod: "bond", props: { file: "/w/app/.bond/specs/a.md", on: "pc" },
+  }]]);
+
+  byId(bond.render(), "bond-task-pc/t0-a").hover(false, cx);
+  assert.equal(byId(bond.render(), "bond-file-pc/t0-a"), undefined);
+});
+
+test("a spike offers its findings only once they are written", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond, cx } = await panel({ "bond-progress": { "/w/app": "plan 0\nspike cache 0\nspike auth 1" } });
+
+  byId(bond.render(), "bond-spike-app-cache").hover(true, cx);
+  assert.equal(byId(bond.render(), "bond-file-app-cache"), undefined);
+
+  byId(bond.render(), "bond-spike-app-auth").hover(true, cx);
+  assert.match(byId(bond.render(), "bond-file-app-auth").tooltip, /\.bond\/spikes\/auth\.md/);
+});
+
+test("opened with a file, the mod shows it as Markdown", async () => {
+  herdr.files["/w/app/.bond/specs/a.md"] = "# Login\n\n1. It logs in.";
+  const bond = new Bond();
+  const cx = context();
+  herdr.props = { file: "/w/app/.bond/specs/a.md", on: "pc" };
+  bond.init(undefined, cx);
+  assert.match(text(bond.render()), /Loading/);
+
+  await cx.settle();
+  assert.equal(byId(bond.render(), "bond-file-text").kids[0], "# Login\n\n1. It logs in.");
+  assert.deepEqual(herdr.reads, [{ path: "/w/app/.bond/specs/a.md", options: { on: "pc" } }]);
+});
+
+test("a file that cannot be read shows why", async () => {
+  const bond = new Bond();
+  const cx = context();
+  herdr.props = { file: "/w/app/.bond/specs/gone.md" };
+  bond.init(undefined, cx);
+  await cx.settle();
+
+  assert.match(text(bond.render()), /No such file/);
 });
 
 test("clicking a row goes to that agent", async () => {

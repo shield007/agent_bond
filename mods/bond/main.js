@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { exec, terminals, theme, run, checking } from "herdr";
+import { v_flex, h_flex, TextView } from "gpui-base";
+import { exec, terminals, theme, run, checking, readTextFile, props as opened } from "herdr";
 
 const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
 const idOf = (address) => address.split("/").pop();
@@ -48,6 +48,22 @@ export default class Bond extends View {
     this.failed = {};
     this.tokens = {};
     this.open = {};
+
+    // Opened with a file, the mod shows that file instead of the panel: a spec or a spike's findings.
+    const props = opened();
+    if (props?.file) {
+      this.file = { path: props.file, text: null, error: null };
+      cx.spawn(async (cx) => {
+        try {
+          this.file.text = await readTextFile(props.file, { on: props.on ?? undefined });
+        } catch (e) {
+          this.file.error = String(e);
+        }
+
+        cx.notify();
+      });
+      return;
+    }
 
     if (checking()) return;
 
@@ -160,6 +176,45 @@ export default class Bond extends View {
         });
       })
       .child(busy ? "…" : paused ? "Resume" : "Pause");
+  }
+
+  // Shown on the row under the pointer: opens a file of the round in a tab of its own.
+  opener(lead, id, label, path) {
+    const c = theme();
+
+    return div().id(`bond-file-${lead.address}-${id}`).flex_none().px(6).rounded(4).border(1)
+      .border_color(c.border).text_color(c.muted).hover((s) => s.bg(c.hover))
+      .tooltip(`Open ${path} in a new tab`)
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        run("tab.new", {
+          name: `${label.toLowerCase()} · ${id}`,
+          mod: "bond",
+          props: { file: `${lead.cwd}/${path}`, on: machineOf(lead.address) },
+        });
+      })
+      .child(label);
+  }
+
+  // Remembers which header row the pointer is over, so its opener can show.
+  hovering(key) {
+    return (on, cx) => {
+      if (on) this.hovered = key;
+      else if (this.hovered === key) this.hovered = null;
+      cx.notify();
+    };
+  }
+
+  viewer() {
+    const c = theme();
+    const { path, text, error } = this.file;
+
+    return v_flex().id("bond-file").size_full().bg(c.surface).p(16).gap(10).text_size(13)
+      .overflow_y_scrollbar()
+      .child(div().text_color(c.dim).text_size(11).child(path))
+      .child(error ? div().text_color(c.blocked).child(error)
+        : text === null ? div().text_color(c.dim).child("Loading…")
+          : TextView.markdown("bond-file-text", text).selectable(true));
   }
 
   row(lead, t) {
@@ -286,7 +341,10 @@ export default class Bond extends View {
             .tooltip(spike.done
               ? `Findings written to .bond/spikes/${spike.id}.md, for the lead to fold into the plan`
               : `Researching${question ? `: ${question}` : " an open question for the plan"}`)
+            .on_hover(this.hovering(`spike ${lead.address} ${spike.id}`))
             .child(div().flex_1().truncate().text_color(c.muted).font_semibold().child(`spike ${spike.id}`))
+            .when(spike.done && this.hovered === `spike ${lead.address} ${spike.id}`, (el) =>
+              el.child(this.opener(lead, spike.id, "Findings", `.bond/spikes/${spike.id}.md`)))
             .when(researchers.length > 0, (el) =>
               el.child(this.button(lead, spike.id, researchers.some((t) => t.labels?.paused))))
             .child(div().flex_none().text_color(c.dim)
@@ -297,7 +355,10 @@ export default class Bond extends View {
         v_flex().gap(1)
           .child(h_flex().id(`bond-task-${lead.address}-${task.id}`).px(8).pt(4).gap(8)
             .tooltip(`${stage(task)}. Spec: .bond/specs/${task.id}.md`)
+            .on_hover(this.hovering(`task ${lead.address} ${task.id}`))
             .child(div().flex_1().truncate().text_color(c.muted).font_semibold().child(task.id))
+            .when(this.hovered === `task ${lead.address} ${task.id}`, (el) =>
+              el.child(this.opener(lead, task.id, "Spec", `.bond/specs/${task.id}.md`)))
             .when(team.some((t) => t.labels?.task === task.id), (el) =>
               el.child(this.button(lead, task.id, team.some((t) => t.labels?.task === task.id && t.labels?.paused))))
             .child(div().flex_none().text_color(c.dim).child(
@@ -351,6 +412,8 @@ export default class Bond extends View {
   }
 
   render() {
+    if (this.file) return this.viewer();
+
     const c = theme();
     const leads = this.leads();
     const active = leads.filter((lead) => this.active(lead));

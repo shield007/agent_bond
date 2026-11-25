@@ -3,7 +3,7 @@
 export class View {}
 
 export function element(kind) {
-  const el = { kind, id: undefined, kids: [], click: undefined, tooltip: undefined };
+  const el = { kind, id: undefined, kids: [], click: undefined, tooltip: undefined, hover: undefined };
 
   const proxy = new Proxy(el, {
     get(target, prop) {
@@ -16,6 +16,7 @@ export function element(kind) {
           case "children": target.kids.push(...args[0]); break;
           case "on_click": target.click = args[0]; break;
           case "tooltip": target.tooltip = args[0]; break;
+          case "on_hover": target.hover = args[0]; break;
           case "when": return args[0] ? args[1](proxy) : proxy;
         }
 
