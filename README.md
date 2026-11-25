@@ -4,7 +4,7 @@ A team of coding agents on herdr-core, Claude Code by default: a lead plans the 
 you, then coders and testers build each task in parallel from the same spec, reviewers check
 the result, and findings go back to be fixed until every review passes.
 
-It is four `hc` templates, a few shell scripts and an optional Herdr panel. There is no daemon
+It is five `hc` templates, a few shell scripts and an optional Herdr panel. There is no daemon
 and no state beyond git and a `.bond/` folder in the repo being worked on.
 
 | role       | does                                                                 |
@@ -13,6 +13,7 @@ and no state beyond git and a `.bond/` folder in the repo being worked on.
 | `coder`    | implements one task from its spec                                    |
 | `tester`   | writes that task's tests from the spec only, never seeing the code   |
 | `reviewer` | runs one review: `spec`, `code`, `security`, or a `/skill` of yours  |
+| `researcher` | answers one open question for the plan; may prototype, nothing is merged |
 
 ## Requirements
 
@@ -33,9 +34,9 @@ ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond
 cp config.example ~/.config/agent_bond/config
 ```
 
-Check it: `hc templates` lists `lead`, `coder`, `tester` and `reviewer`.
+Check it: `hc templates` lists `lead`, `coder`, `tester`, `reviewer` and `researcher`.
 
-If `~/.config/herdr-core/templates` already exists, link the four files in `templates/` into
+If `~/.config/herdr-core/templates` already exists, link the five files in `templates/` into
 it instead.
 
 The status panel is a separate, optional step: see [Herdr panel](#herdr-panel).
@@ -50,7 +51,9 @@ bond "Add rate limiting to the public API"
 
 1. A lead opens in a tab named `lead · <repo>`. The first time in a repo, Claude asks whether
    you trust the folder; answer it in that tab and the task is delivered afterwards.
-2. The lead interviews you. Answer its questions in its tab.
+2. The lead interviews you. Answer its questions in its tab. Questions that need trying
+   things out go to researchers, each in its own throwaway worktree; their findings land in
+   `.bond/spikes/` and shape the plan.
 3. It writes `.bond/plan.md` and one spec per task, presents the plan and asks for approval.
    Type your approval, or what to change.
 4. It builds: a coder and a tester per task, tasks of a wave side by side, each in its own
@@ -62,7 +65,7 @@ bond "Add rate limiting to the public API"
 Later requests go to the same lead in its tab; each is a new round of the same loop.
 
 To stop and come back later, pause: `bond-pause pause` stops the lead and every agent mid-turn,
-`bond-pause pause <task>` only that task's agents, and `bond-pause resume [task]` tells them to
+`bond-pause pause <task>` only that task's agents (or a spike's researcher), and `bond-pause resume [task]` tells them to
 carry on. Nothing is lost. The panel has the same as buttons.
 
 An agent that needs you shows as `blocked`. Open its tab and answer.
@@ -76,7 +79,7 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 |---|---|---|
 | `bond "<what to build>"` | you | starts a lead for the repo you are in |
 | `bond-board` | you | prints the checklist, the agents, the tokens used and the review verdicts |
-| `bond-tokens [task...]` | you and the panel | prints the tokens used per live agent and per task |
+| `bond-tokens [task...]` | you and the panel | prints the tokens used per live agent, task and open spike |
 | `bond-pause pause\|resume [task]` | you | stops or restarts the team, or one task |
 | `bond-config <key>`, `bond-config <role> <key>`, `bond-config command <role>` | you | prints a setting, or a role's launch command, as it currently applies |
 | `bond-spawn`, `bond-tab`, `bond-progress` | the lead and the panel | start a worker, name its tab, compute the checklist |
@@ -106,11 +109,11 @@ model = qwen3:14b
   of them pass; findings from any of them go back to the coder or tester.
 - `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
   shelling out.
-- `max_agents`: the most coders, testers and reviewers one lead has working at once.
-- `[agent:<role>]` for `lead`, `coder`, `tester` and `reviewer`. Leave out a section or a key to
-  keep its default (`claudecode`, with `opus` for lead and reviewer and `sonnet` for coder and
-  tester: the stronger model where judgement decides the outcome, the cheaper one where most
-  of the tokens go).
+- `max_agents`: the most coders, testers, reviewers and researchers one lead has working at once.
+- `[agent:<role>]` for `lead`, `coder`, `tester`, `reviewer` and `researcher`. Leave out a
+  section or a key to keep its default (`claudecode`, with `opus` for lead and reviewer and
+  `sonnet` for coder, tester and researcher: the stronger model where judgement decides the
+  outcome, the cheaper one where most of the tokens go).
   - `agent`: `claudecode` or `pi`.
   - `model`: for Claude Code an alias (`fable`, `opus`, `sonnet`, `haiku`) or a full name; for
     pi a model id from `pi --list-models`.
@@ -191,25 +194,28 @@ models; raise the server's context as far as your memory allows.
 ## See who is doing what
 
 - Tabs: every agent is a tab in the lead's space: `lead · <repo>`, `coder · <task>`,
-  `tester · <task>`, `reviewer <review> · <task>`.
+  `tester · <task>`, `reviewer <review> · <task>`, `researcher · <spike>`.
 - `bond-board`, run in the repo: the round's checklist (plan, implement, test, integrate,
   review, merge, each ticked once every task is through it), then task, role, terminal, status,
-  review round, tab, worktree and branch of every live terminal, then the tokens used and every
-  review verdict. Derived from `hc`, git, the findings files and the agents' session files each
+  review round, tab, worktree and branch of every live terminal, then open spikes, the tokens
+  used and every review verdict. Derived from `hc`, git, the findings files and the agents' session files each
   time.
 - `bond-tokens`: tokens used by each live agent, and by each task of the round with its finished
   agents included. `in` is input sent fresh, `out` what the model wrote, `cached` input read
   back from the cache, which is most of the volume and the cheapest.
 - `hc ls`: every live terminal with its status.
-- Files: `.bond/plan.md`, `.bond/specs/`, `.bond/reviews/`. Worktrees are in `.bond/wt/`, on
-  branches `bond/<task>`, `bond/<task>-code` and `bond/<task>-test`.
+- Files: `.bond/plan.md`, `.bond/specs/`, `.bond/spikes/`, `.bond/reviews/`. Worktrees are in
+  `.bond/wt/`, on branches `bond/<task>`, `bond/<task>-code`, `bond/<task>-test` and
+  `bond/<spike>-spike`. A spike is open while its branch exists or its findings are
+  uncommitted.
 
 ## Herdr panel
 
 A live view of the same thing inside Herdr: each lead with its status and what it is doing, the
-round's checklist with ticks and counts, each task with its agents, the tokens each agent and
+round's checklist with ticks and counts, each open spike with its researcher and whether its
+findings are written, each task with its agents, the tokens each agent and
 task has used (input plus output; the total adds cached), anything waiting on you, and
-Pause/Resume buttons for the whole team or one task. Click a row to go to
+Pause/Resume buttons for the whole team, one task or one spike. Click a row to go to
 that agent.
 
 Herdr loads mods from its own config folder, so copy the mod there. Under WSL that folder is in

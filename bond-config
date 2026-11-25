@@ -1,7 +1,8 @@
 #!/bin/sh
 # Print one agent_bond setting:
 #   bond-config <key>              a general setting: reviews, risky_reviews, max_agents
-#   bond-config <role> <key>       agent, model, provider or effort of lead, coder, tester, reviewer
+#   bond-config <role> <key>       agent, model, provider or effort of lead, coder, tester,
+#                                  reviewer, researcher
 #   bond-config command <role>     the command that starts that role's agent
 # Each key is read from .bond/config of the repo you are in, then ~/.config/agent_bond/config,
 # then the defaults below. "default" leaves a choice to the agent program.
@@ -29,9 +30,14 @@ effort = default
 [agent:reviewer]
 agent = claudecode
 model = opus
+effort = default
+
+[agent:researcher]
+agent = claudecode
+model = sonnet
 effort = default'
 
-[ $# -ge 1 ] || { sed -n '2,5p' "$0" | cut -c3- >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,6p' "$0" | cut -c3- >&2; exit 2; }
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null)" 2>/dev/null || true)
 
@@ -82,6 +88,6 @@ command_for() {
 
 case $1 in
   command) command_for "$2" ;;
-  lead | coder | tester | reviewer) setting "agent:$1" "$2" ;;
+  lead | coder | tester | reviewer | researcher) setting "agent:$1" "$2" ;;
   *) setting "" "$1" ;;
 esac

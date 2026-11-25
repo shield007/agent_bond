@@ -1,8 +1,9 @@
 #!/bin/sh
 # Tokens used in the repo you are in, read from the session files of Claude Code and pi:
-#   bond-tokens [task...]      default: the current round
+#   bond-tokens [task...]      default: the current round and its open spikes
 # Prints "agent <terminal> <in> <out> <cached>" per live terminal, then
-# "task <id> <in> <out> <cached>" for all that ran in the task's worktrees, finished agents included.
+# "task <id> <in> <out> <cached>" for all that ran in the task's worktrees, finished agents included,
+# then "spike <id> <in> <out> <cached>" the same way for each open spike.
 # <in> is input sent fresh, cache writes included; <cached> is input read back from the cache.
 set -eu
 
@@ -50,14 +51,27 @@ for t in $(hc ls --json | jq -r '.terminals[].address | select(contains("/") | n
   echo "agent $t $(count $(session_files "$j"))"
 done
 
-[ $# -gt 0 ] || set -- $(bond-progress | awk '$1 == "task" { print $2 }')
+spikes=
+if [ $# -eq 0 ]; then
+  progress=$(bond-progress)
+  set -- $(echo "$progress" | awk '$1 == "task" { print $2 }')
+  spikes=$(echo "$progress" | awk '$1 == "spike" { print $2 }')
+fi
 
-for task; do
+# used_in <worktree>...: the session files of every agent that ran in them
+used_in() {
   files=
-  for wt in "$task" "$task-code" "$task-test"; do
+  for wt; do
     d=$(claude_dir "$root/.bond/wt/$wt")
     files="$files $d/*.jsonl $d/*/subagents/*.jsonl $(pi_dir "$root/.bond/wt/$wt")/*.jsonl"
   done
+  count $files
+}
 
-  echo "task $task $(count $files)"
+for task; do
+  echo "task $task $(used_in "$task" "$task-code" "$task-test")"
+done
+
+for spike in $spikes; do
+  echo "spike $spike $(used_in "$spike-spike")"
 done

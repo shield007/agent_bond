@@ -2,10 +2,11 @@
 # Start one worker for the lead that calls it, from the repo root:
 #   bond-spawn coder|tester <task> [note]
 #   bond-spawn reviewer <task> <review> [note]     review: spec, code, security or /a-skill
+#   bond-spawn researcher <spike> <question>       while planning; findings in .bond/spikes/
 # Makes the worktree, labels the terminal, names its tab, and refuses past max_agents.
 set -eu
 
-usage() { sed -n '2,4p' "$0" | cut -c3- >&2; exit 2; }
+usage() { sed -n '2,5p' "$0" | cut -c3- >&2; exit 2; }
 
 [ $# -ge 2 ] || usage
 role=$1 task=$2
@@ -19,7 +20,7 @@ max=$(bond-config max_agents)
 busy=0
 for t in $(hc ls --json | jq -r '.terminals[].address'); do
   hc get "$t" --json | jq -e --arg lead "$lead" '
-    .parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer"))
+    .parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer", "researcher"))
     and (.status.state // "working" | IN("idle", "done") | not)' >/dev/null && busy=$((busy + 1))
 done
 
@@ -29,6 +30,7 @@ done
 }
 
 lens=
+kind=task
 
 case $role in
   coder | tester)
@@ -58,12 +60,22 @@ case $role in
     [ -d "$cwd" ] || { echo "bond-spawn: integrate first, $cwd does not exist" >&2; exit 1; }
     message="Review: $review. Task $task. Findings file: $PWD/.bond/reviews/$task-$slug.md. Spec: .bond/specs/$task.md. Plan: .bond/plan.md. Diff: git diff $base...HEAD. Lead: $lead. $*"
     ;;
+  researcher)
+    [ $# -ge 1 ] || usage
+    kind=spike
+    name=$task-spike
+    tab="researcher · $task"
+    cwd=$wt/$name
+    [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
+    mkdir -p .bond/spikes
+    message="Spike $task. Question: $*. Findings file: $PWD/.bond/spikes/$task.md. Lead: $lead."
+    ;;
   *) usage ;;
 esac
 
 space=$(hc get "$lead" --json | jq -r '.labels["herdr.space"] // empty')
 
-hc run --bg --json --name "$name" --cwd "$cwd" --label "role=$role" --label "task=$task" \
+hc run --bg --json --name "$name" --cwd "$cwd" --label "role=$role" --label "$kind=$task" \
   ${lens:+--label "$lens"} ${space:+--label "herdr.space=$space"} "$role" "$message"
 
 [ -z "$space" ] || bond-tab "$name" "$tab" >/dev/null || true

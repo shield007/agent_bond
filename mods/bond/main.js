@@ -39,6 +39,7 @@ export default class Bond extends View {
               const [code, test, integrated, passed, reviews, merged] = n.map(Number);
               return { id, code, test, integrated, passed, reviews, merged };
             }),
+            spikes: rows.filter(([kind]) => kind === "spike").map(([, id, done]) => ({ id, done: done === "1" })),
           };
         } catch (e) {
           this.progress[lead.address] = { error: String(e), tasks: [] };
@@ -62,7 +63,7 @@ export default class Bond extends View {
           for (const [kind, id, ...n] of r.stdout.trim().split("\n").map((line) => line.split(" "))) {
             if (n.length < 3) continue;
 
-            const key = kind === "agent" ? (machine ? `${machine}/${id}` : id) : `task ${id}`;
+            const key = kind === "agent" ? (machine ? `${machine}/${id}` : id) : `${kind} ${id}`;
             const [input, out, cached] = n.map(Number);
             tokens[key] = { in: input, out, cached };
           }
@@ -174,11 +175,12 @@ export default class Bond extends View {
     return rows.map(([label, done, total], i) => this.step(label, done, total, i === current));
   }
 
-  // The round's tasks, finished agents included, plus the live agents outside them.
-  total(lead, tasks, others) {
+  // The round's tasks and open spikes, finished agents included, plus the live agents outside them.
+  total(lead, tasks, spikes, others) {
     const c = theme();
     const tokens = this.tokens[lead.address] ?? {};
-    const keys = [...tasks.map((task) => `task ${task.id}`), ...[lead, ...others].map((t) => t.address)];
+    const keys = [...tasks.map((task) => `task ${task.id}`), ...spikes.map((spike) => `spike ${spike.id}`),
+      ...[lead, ...others].map((t) => t.address)];
     const parts = keys.map((key) => tokens[key]).filter(Boolean);
     const sum = (key) => parts.reduce((n, t) => n + t[key], 0);
 
@@ -195,7 +197,9 @@ export default class Bond extends View {
     const team = this.team(lead);
     const progress = this.progress[lead.address];
     const tasks = this.interviewing(lead) ? [] : progress.tasks;
-    const others = team.filter((t) => !tasks.some((task) => task.id === t.labels?.task));
+    const spikes = progress?.spikes ?? [];
+    const others = team.filter((t) => !tasks.some((task) => task.id === t.labels?.task)
+      && !spikes.some((spike) => spike.id === t.labels?.spike));
     const waiting = team.filter((t) => t.status === "blocked");
     const mark = (done) => (done ? "✓" : "–");
 
@@ -218,7 +222,19 @@ export default class Bond extends View {
           .child(`Needs you: ${waiting.map((t) => t.name ?? idOf(t.address)).join(", ")}`)))
       .children([progress?.error, this.failed[lead.address]].filter(Boolean).map((error) =>
         div().text_color(c.blocked).child(error)))
-      .child(v_flex().gap(3).children(this.steps(lead)).children(this.total(lead, tasks, others)))
+      .child(v_flex().gap(3).children(this.steps(lead)).children(this.total(lead, tasks, spikes, others)))
+      .children(spikes.map((spike) => {
+        const researchers = team.filter((t) => t.labels?.spike === spike.id);
+
+        return v_flex().gap(1)
+          .child(h_flex().px(8).pt(4).gap(8)
+            .child(div().flex_1().truncate().text_color(c.muted).font_semibold().child(`spike ${spike.id}`))
+            .when(researchers.length > 0, (el) =>
+              el.child(this.button(lead, spike.id, researchers.some((t) => t.labels?.paused))))
+            .child(div().flex_none().text_color(c.dim)
+              .child(`${this.used(lead, `spike ${spike.id}`)}findings ${mark(spike.done)}`)))
+          .children(researchers.map((t) => this.row(lead, t)));
+      }))
       .children(tasks.map((task) =>
         v_flex().gap(1)
           .child(h_flex().px(8).pt(4).gap(8)

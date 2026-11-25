@@ -1,7 +1,8 @@
 #!/bin/sh
 # How far each task of the repo you are in has got, derived from git and the findings files:
 #   bond-progress [task...]      default: the current round
-# Prints "plan 0|1", then per task: "task <id> <code> <test> <integrated> <passed> <reviews> <merged>".
+# Prints "plan 0|1", then per task: "task <id> <code> <test> <integrated> <passed> <reviews> <merged>",
+# then per open spike: "spike <id> <findings written>".
 set -eu
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
@@ -67,4 +68,13 @@ for task; do
   done
 
   echo "task $task $code $test $integrated $passed $reviews $merged"
+done
+
+# A spike is open while its branch exists or its findings are uncommitted; the lead deletes the
+# branch once it has read them, and they are committed with the plan.
+{
+  git branch --list 'bond/*-spike' --format='%(refname:short)' | sed 's|^bond/||; s|-spike$||'
+  git status --porcelain --untracked-files=all -- .bond/spikes | sed -nE 's/^.. \.bond\/spikes\/(.*)\.md$/\1/p'
+} | sort -u | while read -r spike; do
+  echo "spike $spike $([ -s ".bond/spikes/$spike.md" ] && echo 1 || echo 0)"
 done

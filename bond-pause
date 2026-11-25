@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pause or resume the agents of the repo you are in:
-#   bond-pause pause|resume [task]      without a task: the lead and all its agents
+#   bond-pause pause|resume [task]      a task or spike id; without one: the lead and all its agents
 # Pausing stops each working agent's turn; nothing is lost and resuming tells them to carry on.
 set -eu
 
@@ -14,8 +14,8 @@ lead=$(echo "$all" | jq -r --arg root "$root" '[.[] | select(.labels.role == "le
 [ -n "$lead" ] || { echo "bond-pause: no lead is running for $root" >&2; exit 1; }
 
 agents=$(echo "$all" | jq -r --arg lead "$lead" --arg task "$task" '.[]
-  | select(.parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer")))
-  | select($task == "" or .labels.task == $task) | .address')
+  | select(.parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer", "researcher")))
+  | select($task == "" or .labels.task == $task or .labels.spike == $task) | .address')
 [ -n "$task" ] || agents="$agents $lead"
 
 state() { echo "$all" | jq -r --arg t "$1" '.[] | select(.address == $t) | '"$2"; }
@@ -48,7 +48,7 @@ done
 [ -n "$task" ] || exit 0
 
 if [ "$action" = pause ]; then
-  hc send "$lead" "Your user paused task $task. Its agents are stopped: do not message, wait on or replace them until you are told it is resumed. Carry on with the other tasks." >/dev/null || true
+  hc send "$lead" "Your user paused $task. Its agents are stopped: do not message, wait on or replace them until you are told it is resumed. Carry on with the rest." >/dev/null || true
 else
-  hc send "$lead" "Your user resumed task $task. Its agents were told to carry on." >/dev/null || true
+  hc send "$lead" "Your user resumed $task. Its agents were told to carry on." >/dev/null || true
 fi

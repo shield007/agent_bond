@@ -4,7 +4,9 @@ set -eu
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
 
-bond-progress | awk '
+progress=$(bond-progress)
+
+echo "$progress" | awk '
   $1 == "plan" { plan = $2 }
   $1 == "task" { n++; code += $3; test += $4; integ += $5; pass += $6; rev += $7; merged += $8 }
   function step(label, done, total) {
@@ -29,7 +31,7 @@ for t in $(hc ls --json | jq -r '.terminals[].address'); do
 
   echo "$j" | jq -r --arg root "$root/" --arg branch "$branch" '
     .labels as $l
-    | [ $l.task // "-",
+    | [ $l.task // $l.spike // "-",
         ([$l.role // "program", $l.lens // empty] | join(" ")),
         ([.address, .name // empty] | join(" ")),
         .status.state // .state,
@@ -39,6 +41,14 @@ for t in $(hc ls --json | jq -r '.terminals[].address'); do
         $branch ]
     | "| " + join(" | ") + " |"'
 done | sort
+
+spikes=$(echo "$progress" | awk '$1 == "spike" { printf "| %s | %s |\n", $2, ($3 ? ".bond/spikes/" $2 ".md" : "-") }')
+if [ -n "$spikes" ]; then
+  echo
+  echo "| spike | findings |"
+  echo "| --- | --- |"
+  echo "$spikes"
+fi
 
 tokens=$(bond-tokens)
 if [ -n "$tokens" ]; then

@@ -13,7 +13,8 @@ risky_reviews = security
 # Most coders, testers and reviewers working at the same time, per lead.
 max_agents = 8
 
-# One section per role: lead, coder, tester, reviewer. Leave a key out to keep its default.
+# One section per role: lead, coder, tester, reviewer, researcher. Leave a key out to keep its
+# default.
 #   agent     claudecode or pi
 #   model     claudecode: an alias (fable, opus, sonnet, haiku) or full name; pi: a model id
 #   provider  pi only: the provider that model belongs to, e.g. ollama
@@ -40,6 +41,13 @@ effort = default
 [agent:reviewer]
 agent = claudecode
 model = opus
+effort = default
+
+# Researchers answer open questions for the plan, before it is approved: they read, run and
+# prototype in a throwaway worktree, and the lead folds their findings into the specs.
+[agent:researcher]
+agent = claudecode
+model = sonnet
 effort = default
 
 # A role on a local model through pi. The model must be in ~/.pi/agent/models.json
