@@ -225,6 +225,44 @@ test("Pause runs bond-pause, and a failure stays on screen after the next refres
   assert.match(text(bond.render()), /pause failed/);
 });
 
+test("tooltips say what each agent is doing, and where each task and step stands", async () => {
+  herdr.terminals = [
+    { ...lead("app"), labels: { role: "lead", doing: "wave 1 building" } },
+    agent("t1", "/w/app/.bond/wt/a-code", { role: "coder", task: "a", doing: "Writing the pool handler" }),
+    { ...agent("t2", "/w/app/.bond/wt/b-test", { role: "tester", task: "b" }), title: "✳ Pool tests for b" },
+    agent("t3", "/w/app/.bond/wt/a", { role: "reviewer", task: "a", lens: "security" }),
+    { ...agent("t4", "/w/app", {}), title: "~/w/app" },
+    agent("t5", "/w/app/.bond/wt/cache-spike", { role: "researcher", spike: "cache", question: "Which cache fits?" }),
+  ];
+  const { bond } = await panel({
+    "bond-progress": { "/w/app": "plan 1\ntask a 1 1 1 1 3 0\ntask b 0 1 0 0 2 0\nspike cache 0" },
+  });
+  const view = bond.render();
+  const tip = (id) => byId(view, id)?.tooltip ?? "";
+
+  assert.match(tip("bond-lead-app"), /^wave 1 building — Plans the round/);
+  assert.match(tip("bond-t1"), /^Writing the pool handler — Builds one task/);
+  assert.match(tip("bond-t2"), /^Pool tests for b — Writes one task's tests/);
+  assert.match(tip("bond-t3"), /^Runs the security review on one task$/);
+  assert.match(tip("bond-t4"), /^A terminal in this repo that is not a bond agent/);
+
+  assert.match(tip("bond-task-app-a"), /^In review: 1 of 3 passed\. Spec: \.bond\/specs\/a\.md/);
+  assert.match(tip("bond-task-app-b"), /^Tests committed; code still being built/);
+  assert.equal(tip("bond-spike-app-cache"), "Researching: Which cache fits?");
+
+  assert.match(tip("bond-step-app-Plan"), /Approved\.$/);
+  assert.match(tip("bond-step-app-Implement"), /Done: a\. Not yet: b\.$/);
+  assert.match(tip("bond-step-app-Review"), /Still to pass: a 1\/3, b 0\/2\.$/);
+  assert.match(tip("bond-pause-app:a"), /^Stop a's agents mid-turn/);
+});
+
+test("Plan says whether it is being planned or waiting for approval", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 0\ntask a 0 0 0 0 2 0" } });
+
+  assert.match(byId(bond.render(), "bond-step-app-Plan").tooltip, /Waiting for your approval\.$/);
+});
+
 test("clicking a row goes to that agent", async () => {
   herdr.terminals = [lead("app"), agent("t1", "/w/app", { role: "coder", task: "a" })];
   const { bond } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask a 0 0 0 0 2 0" } });

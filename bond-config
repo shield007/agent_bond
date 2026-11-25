@@ -71,8 +71,8 @@ command_for() {
     claudecode | claude)
       case $1 in
         lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-spawn:*)" "Bash(bond-config:*)"' ;;
-        reviewer) tools='"Bash(hc send:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"' ;;
-        *) tools='"Bash(hc send:*)" "Bash(git:*)"' ;;
+        reviewer) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"' ;;
+        *) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git:*)"' ;;
       esac
       [ "$(setting "" search)" != grepai ] || tools="$tools \"Bash(grepai:*)\""
       echo "claude$(chosen "$1" model | sed 's/^/ --model /')$(chosen "$1" effort | sed 's/^/ --effort /')" \

@@ -24,6 +24,8 @@ by your own lights.
 Rules:
 
 - Read-only. The only file you write is the findings file named below. Start no `hc` agents.
+- Say what you are doing in a few words whenever it changes, for the Herdr panel:
+  `hc label $HC_TERMINAL_ID doing="..."`.
 - Verify before you report: read the code path, do not infer from names.
 - Each finding: `file:line`, what is wrong, why (cite the spec criterion where one applies),
   severity `blocking` or `nit`, and owner `coder` or `tester`.

@@ -42,6 +42,7 @@ done
 
 lens=
 kind=task
+question=
 
 case $role in
   coder | tester)
@@ -50,6 +51,7 @@ case $role in
     tab="$role · $task"
     cwd=$wt/$name
     [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
+    doing=$([ "$role" = coder ] && echo "Building $task from its spec" || echo "Writing tests for $task from its spec")
     message="Task $task. Spec: .bond/specs/$task.md. Lead: $lead. $*"
     ;;
   reviewer)
@@ -61,6 +63,7 @@ case $role in
     tab="reviewer $review · $task"
     cwd=$wt/$task
     lens="lens=$review"
+    doing="Running the $review review of $task"
     case $review in /*)
       [ "$(bond-config reviewer agent)" = claudecode ] || {
         echo "bond-spawn: $review is a Claude Code skill, but the reviewer agent is $(bond-config reviewer agent)" >&2
@@ -79,6 +82,8 @@ case $role in
     cwd=$wt/$name
     [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
     mkdir -p .bond/spikes
+    question=$*
+    doing="Researching: $question"
     message="Spike $task. Question: $*. Findings file: $PWD/.bond/spikes/$task.md. Lead: $lead."
     ;;
   *) usage ;;
@@ -89,7 +94,9 @@ message="$message${search:+ $search}"
 
 space=$(hc get "$lead" --json | jq -r '.labels["herdr.space"] // empty')
 
+# doing is what the panel shows until the agent says what it is doing itself.
 hc run --bg --json --name "$name" --cwd "$cwd" --label "role=$role" --label "$kind=$task" \
-  ${lens:+--label "$lens"} ${space:+--label "herdr.space=$space"} "$role" "$message"
+  --label "doing=$doing" ${question:+--label "question=$question"} ${lens:+--label "$lens"} \
+  ${space:+--label "herdr.space=$space"} "$role" "$message"
 
 [ -z "$space" ] || bond-tab "$name" "$tab" >/dev/null || true

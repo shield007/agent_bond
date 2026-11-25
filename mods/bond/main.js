@@ -5,6 +5,41 @@ import { exec, terminals, theme, run, checking } from "herdr";
 const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
 const idOf = (address) => address.split("/").pop();
 
+const ROLES = {
+  lead: "Plans the round with you, then starts and directs the agents",
+  coder: "Builds one task from its spec, in its own worktree",
+  tester: "Writes one task's tests from the spec alone, never seeing the code",
+  reviewer: "Reviews one task once its code and tests are merged together",
+  researcher: "Answers one open question for the plan; nothing it writes is merged",
+};
+const PROGRAM = "A terminal in this repo that is not a bond agent, such as a test run the lead started";
+
+const STEPS = {
+  Plan: "The lead interviews you, then writes the plan and a spec per task. Ticked once you approve it",
+  Implement: "Tasks whose coder has committed the code",
+  Test: "Tasks whose tester has committed the tests",
+  Integrate: "Tasks whose code and tests are merged on the task's branch, where the tests run",
+  Review: "Reviews passed, out of every review this round's tasks need",
+  Merge: "Tasks merged into the round's branch",
+};
+
+// What a terminal is doing: its doing label, else the title its program sets, unless that is a path.
+function activity(t) {
+  const title = (t.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, "").trim();
+
+  return t.labels?.doing || (/^[~/]/.test(title) ? "" : title);
+}
+
+function stage(task) {
+  if (task.merged) return "Merged into the round's branch";
+  if (task.reviews > 0 && task.passed === task.reviews) return "Every review passed; ready to merge";
+  if (task.integrated) return `In review: ${task.passed} of ${task.reviews} passed`;
+  if (task.code && task.test) return "Code and tests committed; waiting to be merged together and tested";
+  if (task.code) return "Code committed; tests still being written";
+  if (task.test) return "Tests committed; code still being built";
+  return "Code and tests being written";
+}
+
 const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`);
 
 export default class Bond extends View {
@@ -97,8 +132,13 @@ export default class Bond extends View {
     const key = `${lead.address}:${task}`;
     const busy = this.acting === key;
 
+    const whose = task ? `${task}'s agents` : "this lead and all its agents";
+    const tip = paused
+      ? `Tell ${whose} to carry on from where they stopped`
+      : `Stop ${whose} mid-turn. Nothing is lost; Resume carries on`;
+
     return div().id(`bond-pause-${key}`).flex_none().px(6).rounded(4).border(1).border_color(c.border)
-      .text_color(paused ? c.working : c.muted).hover((s) => s.bg(c.hover))
+      .text_color(paused ? c.working : c.muted).hover((s) => s.bg(c.hover)).tooltip(tip)
       .on_click((_e, cx) => {
         cx.stop_propagation();
         if (this.acting) return;
@@ -126,9 +166,11 @@ export default class Bond extends View {
     const c = theme();
     const role = [t.labels?.role ?? t.name ?? "program", t.labels?.lens].filter(Boolean).join(" ");
     const round = t.labels?.round ? ` · round ${t.labels.round}` : "";
+    const what = t.labels?.lens ? `Runs the ${t.labels.lens} review on one task` : ROLES[t.labels?.role] ?? PROGRAM;
+    const tip = [activity(t), what].filter(Boolean).join(" — ");
 
     return h_flex().id(`bond-${t.address}`).px(8).py(3).gap(8).items_center().rounded(4)
-      .hover((s) => s.bg(c.hover))
+      .hover((s) => s.bg(c.hover)).tooltip(tip)
       .on_click(() => run("agent.focus", { terminal: t.address }))
       .child(div().w(8).h(8).rounded(4).flex_none().bg(c[t.status] ?? c.unknown))
       .child(div().flex_1().truncate().text_color(c.foreground).child(role + round))
@@ -137,12 +179,13 @@ export default class Bond extends View {
           + ` · ${idOf(t.address)}`));
   }
 
-  step(label, done, total, current) {
+  step(lead, label, done, total, current, detail) {
     const c = theme();
     const complete = total > 0 && done === total;
     const edge = complete ? c.done : current ? c.working : c.border;
 
-    return h_flex().px(8).gap(8).items_center()
+    return h_flex().id(`bond-step-${lead.address}-${label}`).px(8).gap(8).items_center()
+      .tooltip(`${STEPS[label]}. ${detail}`)
       .child(h_flex().w(14).h(14).flex_none().items_center().justify_center().rounded(3)
         .border(1).border_color(edge).text_size(10).text_color(c.done).child(complete ? "✓" : ""))
       .child(div().flex_1().text_color(complete ? c.muted : current ? c.foreground : c.dim).child(label))
@@ -162,18 +205,24 @@ export default class Bond extends View {
     const progress = this.progress[lead.address];
     const tasks = this.interviewing(lead) ? [] : progress.tasks;
     const sum = (key) => tasks.reduce((n, t) => n + t[key], 0);
+    const list = (ids) => ids.join(", ") || "none";
+    const split = (key) => `Done: ${list(tasks.filter((t) => t[key]).map((t) => t.id))}.`
+      + ` Not yet: ${list(tasks.filter((t) => !t[key]).map((t) => t.id))}.`;
+    const reviewing = tasks.filter((t) => t.passed < t.reviews).map((t) => `${t.id} ${t.passed}/${t.reviews}`);
+    const approved = tasks.length > 0 && progress.plan;
 
     const rows = [
-      ["Plan", tasks.length > 0 && progress.plan ? 1 : 0, 1],
-      ["Implement", sum("code"), tasks.length],
-      ["Test", sum("test"), tasks.length],
-      ["Integrate", sum("integrated"), tasks.length],
-      ["Review", sum("passed"), sum("reviews")],
-      ["Merge", sum("merged"), tasks.length],
+      ["Plan", approved ? 1 : 0, 1,
+        approved ? "Approved." : tasks.length > 0 ? "Waiting for your approval." : "Being planned with you."],
+      ["Implement", sum("code"), tasks.length, split("code")],
+      ["Test", sum("test"), tasks.length, split("test")],
+      ["Integrate", sum("integrated"), tasks.length, split("integrated")],
+      ["Review", sum("passed"), sum("reviews"), `Still to pass: ${list(reviewing)}.`],
+      ["Merge", sum("merged"), tasks.length, split("merged")],
     ];
     const current = rows.findIndex(([, done, total]) => !(total > 0 && done === total));
 
-    return rows.map(([label, done, total], i) => this.step(label, done, total, i === current));
+    return rows.map(([label, done, total, detail], i) => this.step(lead, label, done, total, i === current, detail));
   }
 
   // The round's tasks and open spikes, finished agents included, plus the live agents outside them.
@@ -187,7 +236,9 @@ export default class Bond extends View {
 
     if (sum("in") + sum("out") === 0) return [];
 
-    return [h_flex().px(8).gap(8)
+    return [h_flex().id(`bond-tokens-${lead.address}`).px(8).gap(8)
+      .tooltip("Tokens this round, finished agents included. in: input sent fresh. out: what the models "
+        + "wrote. cached: input read back from the cache, the cheapest and most of the volume")
       .child(div().flex_1().text_color(c.dim).child("Tokens"))
       .child(div().flex_none().text_color(c.dim)
         .child(`${short(sum("in"))} in · ${short(sum("out"))} out · ${short(sum("cached"))} cached`))];
@@ -206,6 +257,7 @@ export default class Bond extends View {
 
     return v_flex().gap(6)
       .child(h_flex().id(`bond-lead-${lead.address}`).gap(8).items_center()
+        .tooltip([activity(lead), ROLES.lead].filter(Boolean).join(" — "))
         .on_click(() => run("agent.focus", { terminal: lead.address }))
         .child(div().w(10).h(10).rounded(5).flex_none().bg(c[lead.status] ?? c.unknown))
         .child(div().flex_1().truncate().font_semibold().text_color(c.foreground)
@@ -219,16 +271,21 @@ export default class Bond extends View {
         el.child(div().text_color(c.blocked)
           .child(`The lead needs you${lead.report?.msg ? `: ${lead.report.msg}` : "."}`)))
       .when(waiting.length > 0, (el) =>
-        el.child(div().text_color(c.blocked)
+        el.child(div().id(`bond-waiting-${lead.address}`).text_color(c.blocked)
+          .tooltip("These agents are waiting for an answer. Open their tabs to reply")
           .child(`Needs you: ${waiting.map((t) => t.name ?? idOf(t.address)).join(", ")}`)))
       .children([progress?.error, this.failed[lead.address]].filter(Boolean).map((error) =>
         div().text_color(c.blocked).child(error)))
       .child(v_flex().gap(3).children(this.steps(lead)).children(this.total(lead, tasks, spikes, others)))
       .children(spikes.map((spike) => {
         const researchers = team.filter((t) => t.labels?.spike === spike.id);
+        const question = researchers.map((t) => t.labels?.question).find(Boolean);
 
         return v_flex().gap(1)
-          .child(h_flex().px(8).pt(4).gap(8)
+          .child(h_flex().id(`bond-spike-${lead.address}-${spike.id}`).px(8).pt(4).gap(8)
+            .tooltip(spike.done
+              ? `Findings written to .bond/spikes/${spike.id}.md, for the lead to fold into the plan`
+              : `Researching${question ? `: ${question}` : " an open question for the plan"}`)
             .child(div().flex_1().truncate().text_color(c.muted).font_semibold().child(`spike ${spike.id}`))
             .when(researchers.length > 0, (el) =>
               el.child(this.button(lead, spike.id, researchers.some((t) => t.labels?.paused))))
@@ -238,7 +295,8 @@ export default class Bond extends View {
       }))
       .children(tasks.map((task) =>
         v_flex().gap(1)
-          .child(h_flex().px(8).pt(4).gap(8)
+          .child(h_flex().id(`bond-task-${lead.address}-${task.id}`).px(8).pt(4).gap(8)
+            .tooltip(`${stage(task)}. Spec: .bond/specs/${task.id}.md`)
             .child(div().flex_1().truncate().text_color(c.muted).font_semibold().child(task.id))
             .when(team.some((t) => t.labels?.task === task.id), (el) =>
               el.child(this.button(lead, task.id, team.some((t) => t.labels?.task === task.id && t.labels?.paused))))
@@ -248,7 +306,8 @@ export default class Bond extends View {
           .children(team.filter((t) => t.labels?.task === task.id).map((t) => this.row(lead, t)))))
       .when(others.length > 0, (el) =>
         el.child(v_flex().gap(1)
-          .child(div().px(8).pt(4).text_color(c.muted).font_semibold().child("other"))
+          .child(div().id(`bond-other-${lead.address}`).px(8).pt(4).text_color(c.muted).font_semibold()
+            .tooltip("Terminals in this repo that belong to no task or spike").child("other"))
           .children(others.map((t) => this.row(lead, t)))));
   }
 
@@ -265,6 +324,7 @@ export default class Bond extends View {
 
     return div().id(`bond-open-${lead.address}`).flex_none().px(6).rounded(4).border(1).border_color(c.border)
       .text_color(c.muted).hover((s) => s.bg(c.hover))
+      .tooltip(open ? "Fold this lead back to one line" : "Show this lead's round and agents")
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.open[lead.address] = !open;
@@ -281,6 +341,7 @@ export default class Bond extends View {
     }
 
     return h_flex().id(`bond-lead-${lead.address}`).gap(8).items_center()
+      .tooltip([activity(lead), "Nothing in its round is working now"].filter(Boolean).join(" — "))
       .on_click(() => run("agent.focus", { terminal: lead.address }))
       .child(div().w(10).h(10).rounded(5).flex_none().bg(c[lead.status] ?? c.unknown))
       .child(div().flex_1().truncate().text_color(c.muted).child(lead.cwd.split("/").pop()))
@@ -303,7 +364,8 @@ export default class Bond extends View {
       .children(active.map((lead) => this.section(lead)))
       .when(resting.length > 0, (el) =>
         el.child(v_flex().gap(8)
-          .child(div().text_color(c.muted).font_semibold().child(`Idle · ${resting.length}`))
+          .child(div().id("bond-idle").text_color(c.muted).font_semibold()
+            .tooltip("Leads with nothing working and nothing waiting on you").child(`Idle · ${resting.length}`))
           .children(resting.map((lead) => this.resting(lead)))));
   }
 }

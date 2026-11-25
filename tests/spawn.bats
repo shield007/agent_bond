@@ -29,7 +29,7 @@ load helper
 
   run cat "$HC_STATE/run.log"
   [[ $output == *"--name login-code"* ]]
-  [[ $output == *"--label role=coder --label task=login"* ]]
+  [[ $output == *"--label role=coder --label task=login --label doing=Building login from its spec"* ]]
   [[ $output == *"Spec: .bond/specs/login.md. Lead: lead. Mind the rate limit."* ]]
 }
 
@@ -40,7 +40,8 @@ load helper
   [ -d .bond/spikes ]
 
   run cat "$HC_STATE/run.log"
-  [[ $output == *"--label role=researcher --label spike=cache"* ]]
+  [[ $output == *"--label role=researcher --label spike=cache --label doing=Researching: Which cache fits?"* ]]
+  [[ $output == *"--label question=Which cache fits?"* ]]
   [[ $output == *"Question: Which cache fits?. Findings file: $PWD/.bond/spikes/cache.md"* ]]
 }
 

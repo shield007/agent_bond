@@ -98,8 +98,9 @@ Keep exactly these branch names, one integration branch per task: progress is re
 Reviewers write their findings to `.bond/reviews/` in the repo root, where they outlive the
 worktree.
 
-Run the tests there in an hc terminal, as `hc run ... bash -ic '<command>'`: the core's own
-PATH may lack your shell's tools (nvm's node, for one). For each failure, the spec decides who is wrong:
+Run the tests there in an hc terminal, as
+`hc run --label doing="<what it runs, for which task>" ... bash -ic '<command>'`: the core's own
+PATH may lack your shell's tools (nvm's node, for one). The label is what the panel shows for it. For each failure, the spec decides who is wrong:
 code wrong → coder; test wrong → tester (described in spec terms only); spec ambiguous → fix
 the spec, commit, tell both.
 
