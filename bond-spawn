@@ -14,6 +14,17 @@ shift 2
 
 lead=${HC_TERMINAL_ID:?bond-spawn runs inside the lead terminal}
 base=$(git branch --show-current)
+
+# Work waits on its own branch for a merge request. Researchers only plan, so they may start here.
+default=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)
+case $role:$base in
+  researcher:*) ;;
+  *:"${default:-main}" | *:main | *:master)
+    echo "bond-spawn: the repo is on $base, its default branch. Put the round on its own branch first:" \
+      "git switch -c feature/<short-name>, then commit the plan there." >&2
+    exit 1
+    ;;
+esac
 wt=.bond/wt
 
 max=$(bond-config max_agents)

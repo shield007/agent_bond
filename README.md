@@ -59,8 +59,11 @@ bond "Add rate limiting to the public API"
 4. It builds: a coder and a tester per task, tasks of a wave side by side, each in its own
    worktree. Then one reviewer per configured review. Findings are fixed and re-reviewed
    without asking you, up to three rounds per task.
-5. Finished tasks are merged into the base branch: the one you were on, unless you agree
-   another with the lead. Nothing is pushed.
+5. On approval the lead puts the round on its own branch, `feature/<name>` or `bugfix/<name>`,
+   unless you started it on a branch other than the default one. Finished tasks merge into that
+   branch, never into `main`; `bond-spawn` refuses to start workers while the repo is on its
+   default branch. When the round is done the lead says the branch is ready for a merge
+   request. Nothing is pushed, and no merge request is opened, unless you ask.
 
 Later requests go to the same lead in its tab; each is a new round of the same loop.
 

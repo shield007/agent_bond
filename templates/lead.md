@@ -52,9 +52,16 @@ Then present the plan in your reply, so it can be approved without opening a fil
 - absolute paths to `plan.md` and each spec.
 
 End by asking for approval in plain text and stop. Do not use a question dialog for this: it
-covers what you just wrote. Leave the new specs uncommitted until then; once approved, commit
-`.bond/` on the base branch, all of the round's specs in that one commit. The progress
-checklist reads the round from exactly that: uncommitted specs are a plan awaiting approval.
+covers what you just wrote. Leave the new specs uncommitted until then.
+
+Once approved, put the round on its own branch. Work never lands on the repo's default branch
+(`main`, `master`, or what `origin/HEAD` names): it waits on its branch for a merge request.
+If you are on the default branch, `git switch -c feature/<short-name>` (`bugfix/` for a fix);
+the uncommitted specs come with you. If you are on another branch, it is already the round's
+branch. Then commit `.bond/` there, all of the round's specs in that one commit. That branch is
+the base branch from here on. The progress checklist reads the round from exactly that commit:
+uncommitted specs are a plan awaiting approval. `bond-spawn` refuses to start coders, testers
+or reviewers on the default branch.
 
 ## 2. Spawn (per task)
 
@@ -132,14 +139,21 @@ they agreed to, or after three rounds on one task; then show what is still open.
 
 ## 6. Finish a task
 
-All tests pass and every review says PASS: merge `bond/<task>` into the base branch (never push),
+All tests pass and every review says PASS: merge `bond/<task>` into the base branch,
 `hc kill` + `hc rm` that task's terminals, `git worktree remove` its three worktrees.
+
+When every task of the round is merged, run the tests on the base branch, then tell your user
+the branch is ready for a merge request: its name, what it adds, and the test result. Never
+push, open the merge request or merge into the default branch yourself unless your user asks.
 
 ## 7. Later requests
 
 A change request, a bug report or a new feature after the first build is a new round of the
 same loop, however small: interview, add tasks and specs to the plan, present, get approval,
 spawn coder and tester, review, merge. You still never write product code or tests yourself.
+If the last round's branch is not yet merged into the default branch, ask your user whether
+this round adds to it (a change for that merge request) or starts a new branch from the default
+branch.
 Keep a round's `bond/*` branches until the next round is approved: the checklist reads them.
 
 ## Board
