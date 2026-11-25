@@ -72,7 +72,7 @@ case $role in
     esac
     mkdir -p .bond/reviews
     [ -d "$cwd" ] || { echo "bond-spawn: integrate first, $cwd does not exist" >&2; exit 1; }
-    message="Review: $review. Task $task. Findings file: $PWD/.bond/reviews/$task-$slug.md. Spec: .bond/specs/$task.md. Plan: .bond/plan.md. Diff: git diff $base...HEAD. Lead: $lead. $*"
+    message="Review: $review. Task $task. Findings file: $PWD/.bond/reviews/$task-$slug.md. Spec: .bond/specs/$task.md. Plan: .bond/plan.md. Diff: git diff $base...HEAD. Test run: $PWD/.bond/reviews/$task-tests.txt. Lead: $lead. $*"
     ;;
   researcher)
     [ $# -ge 1 ] || usage

@@ -81,3 +81,15 @@ EOF
   run bond-spawn coder login
   [ "$status" -eq 0 ]
 }
+
+@test "a reviewer is pointed at the lead's test run" {
+  git switch -q -c feature/login
+  mkdir -p .bond/wt/login
+
+  run bond-spawn reviewer login spec
+  [ "$status" -eq 0 ]
+
+  run cat "$HC_STATE/run.log"
+  [[ $output == *"--label lens=spec"* ]]
+  [[ $output == *"Test run: $PWD/.bond/reviews/login-tests.txt"* ]]
+}

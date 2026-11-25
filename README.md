@@ -109,7 +109,9 @@ model = qwen3:14b
 - `reviews`: run on every task, each in its own agent. `spec`, `code` and `security` are built
   in. A name starting with `/` is a Claude Code skill or command, which must be installed where
   Claude Code finds it (your user skills, or the repo's `.claude/`). A task merges only when all
-  of them pass; findings from any of them go back to the coder or tester.
+  of them pass; findings from any of them go back to the coder or tester. A review fails only on
+  a blocking finding: nits alone pass, are still fixed, and cost no recheck. Reviewers read the
+  lead's test run from `.bond/reviews/<task>-tests.txt` rather than each running the suite.
 - `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
   shelling out.
 - `max_agents`: the most coders, testers, reviewers and researchers one lead has working at once.

@@ -40,7 +40,10 @@ Then, in the repo root (`git init` and make a first commit if needed), write:
 - `.bond/specs/<task>.md`, one per task: behaviour, exact public interface (file paths, names,
   signatures, errors), and numbered acceptance criteria. A tester must be able to write tests
   from this file alone, and a coder must be able to build from it alone. If they can't, the spec
-  is not finished.
+  is not finished. A task that wires others together needs more: its spec also fixes everything
+  its tests reach through (the test-facing names and fields, how to build the thing under test,
+  the fakes and clocks it takes, the timings and limits a test will wait on), so neither side
+  guesses and the other has to match.
 - `.bond/.gitignore` containing `reviews/` and `wt/`.
 
 Task ids are short kebab-case.
@@ -100,9 +103,11 @@ worktree.
 
 Run the tests there in an hc terminal, as
 `hc run --label doing="<what it runs, for which task>" ... bash -ic '<command>'`: the core's own
-PATH may lack your shell's tools (nvm's node, for one). The label is what the panel shows for it. For each failure, the spec decides who is wrong:
-code wrong → coder; test wrong → tester (described in spec terms only); spec ambiguous → fix
-the spec, commit, tell both.
+PATH may lack your shell's tools (nvm's node, for one). The label is what the panel shows for it.
+Write the run's output to `.bond/reviews/<task>-tests.txt`, after a first line with the commit it
+ran on: reviewers read it rather than running the suite again. For each failure, the spec
+decides who is wrong: code wrong → coder; test wrong → tester (described in spec terms only);
+spec ambiguous → fix the spec, commit, tell both.
 
 ## 4. Review
 
@@ -124,16 +129,19 @@ built in. A task is done only when every one of them says `PASS`.
 
 ## 5. Fix loop
 
-Findings get fixed by the agents, without asking your user. For every `FAIL`:
+Findings get fixed by the agents, without asking your user. A review fails only on a blocking
+finding; one with nits alone passes and lists them. For every review with findings:
 
 1. Read the findings file yourself. Forward every finding, blocking and nit alike, to its
    owner with `hc send <task>-code|<task>-test "..."`. Rewrite anything for the tester so it
    contains no code.
 2. A finding that contradicts the spec is not forwarded: tell that reviewer why and to drop it.
-3. When the fixes are committed, re-merge into `bond/<task>` and rerun the tests.
-4. `hc label <t> round=<n>` on that task's coder, tester and reviewers, then
-   `hc send --wait <reviewer> "Recheck"` to every reviewer of the task, not only the one that
-   failed: a fix for one review can break another.
+3. When the fixes are committed, re-merge into `bond/<task>`, rerun the tests and rewrite
+   `.bond/reviews/<task>-tests.txt`. Nits fixed while every review passes need only this: no
+   recheck.
+4. If any review failed: `hc label <t> round=<n>` on that task's coder, tester and reviewers,
+   then `hc send --wait <reviewer> "Recheck"` to every reviewer of the task, not only the one
+   that failed: a fix for one review can break another.
 
 Repeat until every review says `PASS`. Go to your user only when a fix would change behaviour
 they agreed to, or after three rounds on one task; then show what is still open.
