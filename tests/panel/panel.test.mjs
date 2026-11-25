@@ -1,0 +1,234 @@
+import { beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+
+import { herdr } from "./stubs/herdr.mjs";
+import Bond from "../../mods/bond/main.js";
+
+// --- Fixtures
+
+const lead = (name, status = "working", address = name) => ({
+  address, name, status, state: "live", cwd: `/w/${name}`, labels: { role: "lead" },
+});
+
+const agent = (address, cwd, labels, status = "working") => ({ address, cwd, labels, status, state: "live" });
+
+// A context whose spawned work can be awaited.
+function context() {
+  const cx = {
+    pending: [],
+    timer: { every() {} },
+    notify() {},
+    stop_propagation() {},
+    spawn(work) {
+      cx.pending.push(work(cx));
+    },
+    async settle() {
+      while (cx.pending.length) await cx.pending.shift();
+    },
+  };
+
+  return cx;
+}
+
+// answers: { "bond-progress": { cwd: stdout }, "bond-tokens": { cwd: stdout } }
+async function panel(answers = {}) {
+  herdr.answer = (_command, [, script], { cwd }) => {
+    const answer = answers[script.split(" ")[0]]?.[cwd];
+    if (answer instanceof Error) throw answer;
+    return { stdout: answer ?? (script === "bond-progress" ? "plan 0" : "") };
+  };
+
+  const bond = new Bond();
+  const cx = context();
+  bond.init({}, cx);
+  bond.refresh(cx);
+  bond.count(cx);
+  await cx.settle();
+
+  return { bond, cx };
+}
+
+// --- Reading what was rendered
+
+const isElement = (node) => typeof node === "object" && node !== null;
+
+function text(node) {
+  if (!isElement(node)) return String(node ?? "");
+  return node.el.kids.map(text).filter(Boolean).join(" ");
+}
+
+// Every row: the text of each h_flex, innermost rows included.
+function rows(node, out = []) {
+  if (!isElement(node)) return out;
+  if (node.el.kind === "h_flex") out.push(text(node));
+  node.el.kids.forEach((kid) => rows(kid, out));
+  return out;
+}
+
+function byId(node, id) {
+  if (!isElement(node)) return undefined;
+  if (node.el.id === id) return node.el;
+  for (const kid of node.el.kids) {
+    const found = byId(kid, id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+beforeEach(() => {
+  herdr.terminals = [];
+  herdr.runs = [];
+  herdr.execs = [];
+});
+
+// --- Tests
+
+test("with no lead it says how to start one", async () => {
+  const { bond } = await panel();
+
+  assert.match(text(bond.render()), /No lead is running/);
+});
+
+test("progress lines are read into tasks and spikes", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask login 1 0 0 0 2 0\nspike cache 1" } });
+
+  assert.deepEqual(bond.progress.app, {
+    plan: true,
+    tasks: [{ id: "login", code: 1, test: 0, integrated: 0, passed: 0, reviews: 2, merged: 0 }],
+    spikes: [{ id: "cache", done: true }],
+  });
+});
+
+test("the checklist ticks finished steps and counts the current one", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond } = await panel({
+    "bond-progress": { "/w/app": "plan 1\ntask a 1 1 0 0 2 0\ntask b 1 0 0 0 2 0" },
+  });
+
+  const shown = rows(bond.render());
+  assert.ok(shown.includes("✓ Plan"));
+  assert.ok(shown.includes("✓ Implement 2/2"));
+  assert.ok(shown.includes("Test 1/2"));
+  assert.ok(shown.includes("Review 0/4"));
+});
+
+test("Plan is not ticked while the plan awaits approval", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 0\ntask a 0 0 0 0 2 0" } });
+
+  const shown = rows(bond.render());
+  assert.ok(shown.includes("Plan now"));
+  assert.ok(!shown.includes("✓ Plan"));
+});
+
+test("a lead busy again after its round merged is planning the next one", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask a 1 1 1 2 2 1" } });
+
+  const shown = rows(bond.render());
+  assert.ok(shown.includes("Plan now"));
+  assert.ok(!shown.some((row) => row.startsWith("a ")));
+});
+
+test("each task lists its agents; the rest of the repo's terminals are other", async () => {
+  herdr.terminals = [
+    lead("app"),
+    agent("t1", "/w/app/.bond/wt/a-code", { role: "coder", task: "a" }),
+    agent("t2", "/w/app", {}, "idle"),
+    agent("t3", "/w/other", { role: "coder", task: "a" }),
+    agent("m2/t4", "/w/app", { role: "coder", task: "a" }),
+  ];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask a 0 0 0 0 2 0" } });
+
+  const shown = rows(bond.render());
+  assert.ok(shown.includes("coder working · t1"));
+  assert.ok(shown.includes("program idle · t2"));
+  assert.ok(!shown.some((row) => row.includes("t3") || row.includes("t4")));
+  assert.ok(text(bond.render()).includes("other"));
+});
+
+test("an open spike shows its researcher and whether its findings are written", async () => {
+  herdr.terminals = [lead("app"), agent("t1", "/w/app/.bond/wt/cache-spike", { role: "researcher", spike: "cache" })];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 0\nspike cache 0" } });
+
+  const shown = rows(bond.render());
+  assert.ok(shown.some((row) => row.startsWith("spike cache") && row.endsWith("findings –")));
+  assert.ok(shown.includes("researcher working · t1"));
+  assert.ok(!text(bond.render()).includes("other"));
+});
+
+test("tokens are shown per agent and task, and totalled without counting a task's agents twice", async () => {
+  herdr.terminals = [lead("app"), agent("t1", "/w/app/.bond/wt/a-code", { role: "coder", task: "a" })];
+  const { bond } = await panel({
+    "bond-progress": { "/w/app": "plan 1\ntask a 1 0 0 0 2 0\nspike cache 1" },
+    "bond-tokens": { "/w/app": "agent app 100 20 5\nagent t1 999 999 999\ntask a 1000 200 50\nspike cache 10 1 0" },
+  });
+
+  const shown = rows(bond.render());
+  assert.ok(shown.includes("Tokens 1k in · 221 out · 55 cached"));
+  assert.ok(shown.includes("coder 2k · working · t1"));
+  assert.ok(shown.some((row) => row.startsWith("app 120 · lead working")));
+});
+
+test("an agent on another machine is matched to its tokens", async () => {
+  herdr.terminals = [lead("app", "working", "pc/t0"), agent("pc/t1", "/w/app", { role: "coder", task: "a" })];
+  const { bond } = await panel({
+    "bond-progress": { "/w/app": "plan 1\ntask a 0 0 0 0 2 0" },
+    "bond-tokens": { "/w/app": "agent t1 3000 0 0" },
+  });
+
+  assert.ok(rows(bond.render()).includes("coder 3k · working · t1"));
+  assert.equal(herdr.execs[0].options.on, "pc");
+});
+
+test("idle leads fold to one line under Idle, and Show opens one", async () => {
+  herdr.terminals = [lead("app"), lead("old", "idle")];
+  const { bond, cx } = await panel({ "bond-progress": { "/w/old": "plan 1\ntask a 1 1 1 2 2 1" } });
+
+  let view = bond.render();
+  assert.match(text(view), /Idle · 1/);
+  assert.ok(rows(view).includes("old lead idle · old Show"));
+
+  byId(view, "bond-open-old").click({}, cx);
+  view = bond.render();
+  assert.ok(rows(view).some((row) => row.startsWith("old lead idle · old Pause")));
+  assert.match(text(view), /Hide/);
+});
+
+test("a lead whose agent needs you stays open", async () => {
+  herdr.terminals = [lead("app", "idle"), agent("t1", "/w/app", { role: "coder", task: "a" }, "blocked")];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask a 0 0 0 0 2 0" } });
+
+  const view = bond.render();
+  assert.doesNotMatch(text(view), /Idle ·/);
+  assert.match(text(view), /Needs you: t1/);
+});
+
+test("a failed refresh shows its error", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond } = await panel({ "bond-progress": { "/w/app": new Error("bond-progress: not found") } });
+
+  assert.match(text(bond.render()), /bond-progress: not found/);
+});
+
+test("Pause runs bond-pause, and a failure stays on screen after the next refresh", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond, cx } = await panel({ "bond-pause": { "/w/app": new Error("pause failed") } });
+
+  byId(bond.render(), "bond-pause-app:").click({}, cx);
+  await cx.settle();
+  assert.deepEqual(herdr.execs.at(-1).args, ["-lc", "bond-pause pause "]);
+
+  bond.refresh(cx);
+  await cx.settle();
+  assert.match(text(bond.render()), /pause failed/);
+});
+
+test("clicking a row goes to that agent", async () => {
+  herdr.terminals = [lead("app"), agent("t1", "/w/app", { role: "coder", task: "a" })];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask a 0 0 0 0 2 0" } });
+
+  byId(bond.render(), "bond-t1").click();
+  assert.deepEqual(herdr.runs, [["agent.focus", { terminal: "t1" }]]);
+});

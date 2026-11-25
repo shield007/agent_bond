@@ -1,7 +1,8 @@
-// Lints the Herdr panel. Kept free of imports so pre-commit can run ESLint without a package.json.
+// Lints the Herdr panel and its tests. Kept free of imports so pre-commit can run ESLint without
+// a package.json.
 export default [
   {
-    files: ["mods/**/*.js"],
+    files: ["mods/**/*.js", "tests/**/*.mjs"],
     languageOptions: { ecmaVersion: 2023, sourceType: "module" },
     linterOptions: { reportUnusedDisableDirectives: "error" },
     rules: {
@@ -18,5 +19,9 @@ export default [
       "prefer-const": "error",
       eqeqeq: "error",
     },
+  },
+  {
+    files: ["tests/**/*.mjs"],
+    languageOptions: { globals: { URL: "readonly" } },
   },
 ];

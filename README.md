@@ -292,9 +292,13 @@ The scripts are POSIX `sh` and must work with both GNU and BSD tools (Linux, WSL
 - Lint and test with [pre-commit](https://pre-commit.com): `pre-commit install` once, and the
   hooks run on every commit; `pre-commit run --all-files` runs them all. They check the scripts
   with ShellCheck, the panel with ESLint, and run the tests.
-- The tests use [bats](https://github.com/bats-core/bats-core) and need `jq`
+- The script tests use [bats](https://github.com/bats-core/bats-core) and need `jq`
   (`brew install bats-core jq`, or `apt install bats jq`). Run them alone with `bats tests`.
   `hc` and `grepai` are stubbed in `tests/stubs`, so neither Herdr nor Ollama is needed.
+- The panel tests run under Node 22's test runner, with Herdr's `gpui-kit`, `gpui-base` and
+  `herdr` modules stubbed in `tests/panel/stubs`:
+  `node --import ./tests/panel/register.mjs --test 'tests/panel/*.test.mjs'`. Where Herdr is
+  installed, a hook also loads the panel in it with `herdr-app check`.
 - CI runs the same hooks on Ubuntu and macOS for every push to `main` and every pull request.
 
 ## License

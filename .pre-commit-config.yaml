@@ -23,8 +23,24 @@ repos:
         language: node
         language_version: system
         entry: eslint
-        files: ^mods/.*\.js$
+        files: ^(mods/.*\.js|tests/.*\.mjs)$
         additional_dependencies: [eslint@9.17.0]
+
+      # The panel under Node, with Herdr's modules stubbed. Needs Node 22.
+      - id: panel-tests
+        name: panel tests
+        language: system
+        entry: node --import ./tests/panel/register.mjs --test tests/panel/*.test.mjs
+        pass_filenames: false
+        files: ^(mods/|tests/panel/)
+
+      # Loads the panel in Herdr itself; skipped where Herdr is not installed, as in CI.
+      - id: herdr-check
+        name: herdr-app check
+        language: system
+        entry: sh -c 'command -v herdr-app >/dev/null || exit 0; herdr-app check mods/bond'
+        pass_filenames: false
+        files: ^mods/
 
       # Needs bats and jq installed (brew install bats-core jq, apt install bats jq).
       - id: bats
