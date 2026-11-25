@@ -30,9 +30,11 @@ if [ $# -eq 0 ]; then
 
   if [ -n "$drafts" ]; then
     plan=0
+    # shellcheck disable=SC2086 # task ids are kebab-case words
     set -- $drafts
   else
     commit=$(git log -1 --diff-filter=A --format=%H -- .bond/specs)
+    # shellcheck disable=SC2046 # task ids are kebab-case words
     [ -z "$commit" ] || set -- $(git show --diff-filter=A --name-only --format= "$commit" -- .bond/specs |
       sed -n 's/^\.bond\/specs\/\(.*\)\.md$/\1/p')
 

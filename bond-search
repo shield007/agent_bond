@@ -8,7 +8,7 @@ set -eu
 [ "$(bond-config search)" = grepai ] || exit 0
 command -v grepai >/dev/null || { echo "bond-search: search = grepai, but grepai is not installed" >&2; exit 0; }
 
-dir=$(cd "$1" && pwd)
+dir=$(cd "$1" && pwd -P)
 common=$(readlink -f "$(git -C "$dir" rev-parse --git-common-dir)")
 root=$(dirname "$common")
 

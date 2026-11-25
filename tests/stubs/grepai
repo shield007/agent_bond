@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stands in for grepai. Logs each call to $GREPAI_STATE/calls.log; the watcher counts as running
+# once started.
+printf '%s\n' "$*" >>"$GREPAI_STATE/calls.log"
+
+case $* in
+  "watch --status")
+    if [ -f "$GREPAI_STATE/watching" ]; then echo "Status: running"; else echo "Status: not running"; fi
+    ;;
+  "watch --background") touch "$GREPAI_STATE/watching" ;;
+esac

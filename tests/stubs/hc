@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stands in for herdr-core's hc. Answers from files in $HC_STATE and logs what it is asked to do:
+#   ls.json          hc ls --json
+#   <terminal>.json  hc get <terminal> --json
+#   run.log          the arguments of each hc run
+#   calls.log        every other command
+case $1 in
+  ls) cat "$HC_STATE/ls.json" 2>/dev/null || echo '{"terminals":[]}' ;;
+  get) cat "$HC_STATE/$2.json" 2>/dev/null || echo '{}' ;;
+  run)
+    shift
+    printf '%s\n' "$*" >>"$HC_STATE/run.log"
+    echo '{"first_message":{"sent":true}}'
+    ;;
+  *) printf '%s\n' "$*" >>"$HC_STATE/calls.log" ;;
+esac

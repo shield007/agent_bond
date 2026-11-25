@@ -39,7 +39,8 @@ session_files() {
   # terminal's folder after the terminal was.
   d=$(pi_dir "$(echo "$1" | jq -r .cwd)")
   since=$(echo "$1" | jq -r '.created_ms / 1000 | strftime("%Y-%m-%dT%H-%M-%S")')
-  f=$(ls "$d" 2>/dev/null | awk -v since="$since" '$0 >= since { print; exit }')
+  f=$(find "$d" -maxdepth 1 -name '*.jsonl' 2>/dev/null | sed 's|.*/||' | sort |
+    awk -v since="$since" '$0 >= since { print; exit }')
   [ -z "$f" ] || echo "$d/$f"
 }
 
@@ -48,12 +49,14 @@ for t in $(hc ls --json | jq -r '.terminals[].address | select(contains("/") | n
 
   case "$(echo "$j" | jq -r .cwd)/" in "$root"/*) ;; *) continue ;; esac
 
+  # shellcheck disable=SC2046 # one word per session file, its subagent glob expanded
   echo "agent $t $(count $(session_files "$j"))"
 done
 
 spikes=
 if [ $# -eq 0 ]; then
   progress=$(bond-progress)
+  # shellcheck disable=SC2046 # task ids are kebab-case words
   set -- $(echo "$progress" | awk '$1 == "task" { print $2 }')
   spikes=$(echo "$progress" | awk '$1 == "spike" { print $2 }')
 fi
@@ -65,6 +68,7 @@ used_in() {
     d=$(claude_dir "$root/.bond/wt/$wt")
     files="$files $d/*.jsonl $d/*/subagents/*.jsonl $(pi_dir "$root/.bond/wt/$wt")/*.jsonl"
   done
+  # shellcheck disable=SC2086 # the globs are expanded here, on purpose
   count $files
 }
 

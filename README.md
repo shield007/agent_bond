@@ -284,3 +284,19 @@ must be on the PATH.
   and the specs added by the latest such commit are the round being built. It follows the branch
   names `bond-spawn` creates, so a lead that names branches differently will not tick. A round
   whose branches are all gone counts as over: the checklist is empty until the next plan.
+
+## Development
+
+The scripts are POSIX `sh` and must work with both GNU and BSD tools (Linux, WSL, macOS).
+
+- Lint and test with [pre-commit](https://pre-commit.com): `pre-commit install` once, and the
+  hooks run on every commit; `pre-commit run --all-files` runs them all. They check the scripts
+  with ShellCheck, the panel with ESLint, and run the tests.
+- The tests use [bats](https://github.com/bats-core/bats-core) and need `jq`
+  (`brew install bats-core jq`, or `apt install bats jq`). Run them alone with `bats tests`.
+  `hc` and `grepai` are stubbed in `tests/stubs`, so neither Herdr nor Ollama is needed.
+- CI runs the same hooks on Ubuntu and macOS for every push to `main` and every pull request.
+
+## License
+
+[MIT](LICENSE)

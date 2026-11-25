@@ -5,7 +5,10 @@ set -eu
 
 [ $# -ge 2 ] || { echo "usage: bond-tab <terminal> <tab name> [panel]" >&2; exit 2; }
 
-app=$(command -v herdr-app || ls /mnt/c/Users/*/AppData/Local/Programs/herdr-app/herdr-app.exe 2>/dev/null | head -1)
+app=$(command -v herdr-app || true)
+for exe in /mnt/c/Users/*/AppData/Local/Programs/herdr-app/herdr-app.exe; do
+  [ -n "$app" ] || [ ! -x "$exe" ] || app=$exe
+done
 [ -n "$app" ] || { echo "bond-tab: herdr-app not found" >&2; exit 1; }
 
 address=$(hc get "$1" --json | jq -r .address)
@@ -19,10 +22,10 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 [ -n "$tab" ] || { echo "bond-tab: $1 is not shown in a Herdr tab" >&2; exit 1; }
 
-"$app" do tab.rename --id "$tab" --name "$2"
+"$app" "do" tab.rename --id "$tab" --name "$2"
 
 [ "${3:-}" = panel ] || exit 0
 
 pane=$("$app" ls | jq -r --arg t "$address" \
   '[.spaces[].tabs[].terminals[] | select(.terminal == $t or (.terminal | endswith("/" + $t))) | .pane][0]')
-"$app" do pane.split --direction right --pane "$pane" --mod bond
+"$app" "do" pane.split --direction right --pane "$pane" --mod bond

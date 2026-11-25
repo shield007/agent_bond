@@ -1,0 +1,35 @@
+# pre-commit install   runs these before each commit; CI runs the same with --all-files.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck
+
+  - repo: local
+    hooks:
+      - id: eslint
+        name: eslint
+        language: node
+        language_version: system
+        entry: eslint
+        files: ^mods/.*\.js$
+        additional_dependencies: [eslint@9.17.0]
+
+      # Needs bats and jq installed (brew install bats-core jq, apt install bats jq).
+      - id: bats
+        name: bats tests
+        language: system
+        entry: bats tests
+        pass_filenames: false
+        files: ^(bond[^/]*|tests/.*)$

@@ -1,0 +1,82 @@
+#!/usr/bin/env bats
+
+load helper
+
+@test "workers are refused on the default branch" {
+  run bond-spawn coder login
+  [ "$status" -eq 1 ]
+  [[ $output == *"on main, its default branch"* ]]
+  [ ! -e "$HC_STATE/run.log" ]
+}
+
+@test "the default branch is read from origin/HEAD" {
+  git switch -q -c trunk
+  git update-ref refs/remotes/origin/trunk HEAD
+  git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+
+  run bond-spawn tester login
+  [ "$status" -eq 1 ]
+  [[ $output == *"on trunk, its default branch"* ]]
+}
+
+@test "a coder gets its own worktree and branch, labelled with its task" {
+  git switch -q -c feature/login
+
+  run bond-spawn coder login "Mind the rate limit."
+  [ "$status" -eq 0 ]
+  [ -d .bond/wt/login-code ]
+  [ "$(git -C .bond/wt/login-code branch --show-current)" = bond/login-code ]
+
+  run cat "$HC_STATE/run.log"
+  [[ $output == *"--name login-code"* ]]
+  [[ $output == *"--label role=coder --label task=login"* ]]
+  [[ $output == *"Spec: .bond/specs/login.md. Lead: lead. Mind the rate limit."* ]]
+}
+
+@test "a researcher may start on the default branch and is labelled with its spike" {
+  run bond-spawn researcher cache "Which cache fits?"
+  [ "$status" -eq 0 ]
+  [ -d .bond/wt/cache-spike ]
+  [ -d .bond/spikes ]
+
+  run cat "$HC_STATE/run.log"
+  [[ $output == *"--label role=researcher --label spike=cache"* ]]
+  [[ $output == *"Question: Which cache fits?. Findings file: $PWD/.bond/spikes/cache.md"* ]]
+}
+
+@test "a reviewer needs the integrated worktree" {
+  git switch -q -c feature/login
+
+  run bond-spawn reviewer login spec
+  [ "$status" -eq 1 ]
+  [[ $output == *"integrate first"* ]]
+}
+
+@test "a skill review needs a Claude Code reviewer" {
+  git switch -q -c feature/login
+  mkdir -p .bond/wt/login
+  repo_config <<'EOF'
+[agent:reviewer]
+agent = pi
+EOF
+
+  run bond-spawn reviewer login /review
+  [ "$status" -eq 1 ]
+  [[ $output == *"is a Claude Code skill"* ]]
+}
+
+@test "max_agents holds the lead back with exit 75" {
+  git switch -q -c feature/login
+  repo_config <<'EOF'
+max_agents = 1
+EOF
+  echo '{"terminals":[{"address":"t1"}]}' >"$HC_STATE/ls.json"
+  terminal t1 '{"parent":"lead","labels":{"role":"researcher"},"status":{"state":"working"}}'
+
+  run bond-spawn coder login
+  [ "$status" -eq 75 ]
+
+  terminal t1 '{"parent":"lead","labels":{"role":"researcher"},"status":{"state":"idle"}}'
+  run bond-spawn coder login
+  [ "$status" -eq 0 ]
+}
