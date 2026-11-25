@@ -12,6 +12,7 @@ export default class Bond extends View {
     this.progress = {};
     this.failed = {};
     this.tokens = {};
+    this.open = {};
 
     if (checking()) return;
 
@@ -251,15 +252,58 @@ export default class Bond extends View {
           .children(others.map((t) => this.row(lead, t)))));
   }
 
+  // A lead is shown in full while it or one of its agents is working or needs you.
+  active(lead) {
+    const busy = (t) => t.status === "working" || t.status === "blocked";
+
+    return busy(lead) || this.team(lead).some(busy);
+  }
+
+  toggle(lead) {
+    const c = theme();
+    const open = Boolean(this.open[lead.address]);
+
+    return div().id(`bond-open-${lead.address}`).flex_none().px(6).rounded(4).border(1).border_color(c.border)
+      .text_color(c.muted).hover((s) => s.bg(c.hover))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.open[lead.address] = !open;
+        cx.notify();
+      })
+      .child(open ? "Hide" : "Show");
+  }
+
+  resting(lead) {
+    const c = theme();
+
+    if (this.open[lead.address]) {
+      return v_flex().gap(6).child(h_flex().justify_end().child(this.toggle(lead))).child(this.section(lead));
+    }
+
+    return h_flex().id(`bond-lead-${lead.address}`).gap(8).items_center()
+      .on_click(() => run("agent.focus", { terminal: lead.address }))
+      .child(div().w(10).h(10).rounded(5).flex_none().bg(c[lead.status] ?? c.unknown))
+      .child(div().flex_1().truncate().text_color(c.muted).child(lead.cwd.split("/").pop()))
+      .child(div().flex_none().text_color(c.dim)
+        .child(`${this.used(lead, lead.address)}lead ${lead.status ?? ""} · ${idOf(lead.address)}`))
+      .child(this.toggle(lead));
+  }
+
   render() {
     const c = theme();
     const leads = this.leads();
+    const active = leads.filter((lead) => this.active(lead));
+    const resting = leads.filter((lead) => !this.active(lead));
 
     return v_flex().id("bond-root").size_full().bg(c.surface).p(10).gap(14).text_size(12)
       .overflow_y_scrollbar()
       .child(div().text_color(c.muted).font_semibold().child("Agent Bond"))
       .when(leads.length === 0, (el) =>
         el.child(div().text_color(c.dim).child('No lead is running. Start one in a repo: bond "what to build"')))
-      .children(leads.map((lead) => this.section(lead)));
+      .children(active.map((lead) => this.section(lead)))
+      .when(resting.length > 0, (el) =>
+        el.child(v_flex().gap(8)
+          .child(div().text_color(c.muted).font_semibold().child(`Idle · ${resting.length}`))
+          .children(resting.map((lead) => this.resting(lead)))));
   }
 }
