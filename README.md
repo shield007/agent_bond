@@ -241,6 +241,14 @@ task has used (input plus output; the total adds cached), anything waiting on yo
 Pause/Resume buttons for the whole team, one task or one spike. Click a row to go to
 that agent.
 
+- Leads with nothing working and nothing waiting on you fold to one line under Idle; Show
+  opens one.
+- Hover over anything for what it is doing: an agent's tooltip is its `doing` label (set by
+  `bond-spawn`, then kept up to date by the agent), a task's says where it stands, a step's
+  lists which tasks are through it.
+- Hover over a task for a Spec button, or over a spike with findings for a Findings button.
+  Either opens the file in a new tab, rendered as Markdown.
+
 Herdr loads mods from its own config folder, so copy the mod there. Under WSL that folder is in
 the Windows home:
 
