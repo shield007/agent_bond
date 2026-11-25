@@ -2,7 +2,8 @@
 # How far each task of the repo you are in has got, derived from git and the findings files:
 #   bond-progress [task...]      default: the current round
 # Prints "plan 0|1", then per task: "task <id> <code> <test> <integrated> <passed> <reviews> <merged>",
-# then per open spike: "spike <id> <findings written>".
+# then "polish <id> <started> <done>" for the round's nits, then per open spike:
+# "spike <id> <findings written>".
 set -eu
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
@@ -71,6 +72,16 @@ for task; do
 
   echo "task $task $code $test $integrated $passed $reviews $merged"
 done
+
+# Once every task is merged, the round's nits are fixed on one branch, named after the round's.
+# Started: the lead has written the nits file or the polish branch exists. Done: the file says DONE.
+if [ $# -gt 0 ]; then
+  polish=polish-$(slug "$base")
+  started=0 done=0
+  { [ -f ".bond/reviews/$polish.md" ] || has "bond/$polish"; } && started=1
+  [ "$(head -n 1 ".bond/reviews/$polish.md" 2>/dev/null)" = DONE ] && done=1
+  echo "polish $polish $started $done"
+fi
 
 # A spike is open while its branch exists or its findings are uncommitted; the lead deletes the
 # branch once it has read them, and they are committed with the plan.

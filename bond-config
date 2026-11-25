@@ -2,7 +2,7 @@
 # Print one agent_bond setting:
 #   bond-config <key>              a general setting: reviews, risky_reviews, max_agents, search
 #   bond-config <role> <key>       agent, model, provider or effort of lead, coder, tester,
-#                                  reviewer, researcher
+#                                  reviewer, researcher, polisher
 #   bond-config command <role>     the command that starts that role's agent
 # Each key is read from .bond/config of the repo you are in, then ~/.config/agent_bond/config,
 # then the defaults below. "default" leaves a choice to the agent program.
@@ -34,6 +34,11 @@ model = opus
 effort = default
 
 [agent:researcher]
+agent = claudecode
+model = sonnet
+effort = default
+
+[agent:polisher]
 agent = claudecode
 model = sonnet
 effort = default'
@@ -90,6 +95,6 @@ command_for() {
 
 case $1 in
   command) command_for "$2" ;;
-  lead | coder | tester | reviewer | researcher) setting "agent:$1" "$2" ;;
+  lead | coder | tester | reviewer | researcher | polisher) setting "agent:$1" "$2" ;;
   *) setting "" "$1" ;;
 esac

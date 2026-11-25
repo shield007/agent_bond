@@ -14,8 +14,8 @@ lead=$(echo "$all" | jq -r --arg root "$root" '[.[] | select(.labels.role == "le
 [ -n "$lead" ] || { echo "bond-pause: no lead is running for $root" >&2; exit 1; }
 
 agents=$(echo "$all" | jq -r --arg lead "$lead" --arg task "$task" '.[]
-  | select(.parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer", "researcher")))
-  | select($task == "" or .labels.task == $task or .labels.spike == $task) | .address')
+  | select(.parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer", "researcher", "polisher")))
+  | select($task == "" or .labels.task == $task or .labels.spike == $task or .labels.polish == $task) | .address')
 [ -n "$task" ] || agents="$agents $lead"
 
 state() { echo "$all" | jq -r --arg t "$1" '.[] | select(.address == $t) | '"$2"; }

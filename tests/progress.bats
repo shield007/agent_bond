@@ -100,3 +100,22 @@ approve() {
   run bond-progress
   [ "$output" = "plan 0" ]
 }
+
+@test "the round's polish starts with its nits file and is done when the file says so" {
+  git switch -q -c feature/login
+  spec login
+  approve
+  branch_with_commit bond/login-code
+
+  run bond-progress
+  [ "${lines[2]}" = "polish polish-feature-login 0 0" ]
+
+  mkdir -p .bond/reviews
+  printf 'OPEN\n- a.go:1 rename x\n' >.bond/reviews/polish-feature-login.md
+  run bond-progress
+  [ "${lines[2]}" = "polish polish-feature-login 1 0" ]
+
+  sed -i.bak '1s/OPEN/DONE/' .bond/reviews/polish-feature-login.md
+  run bond-progress
+  [ "${lines[2]}" = "polish polish-feature-login 1 1" ]
+}

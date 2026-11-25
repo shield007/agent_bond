@@ -8,6 +8,7 @@ load helper
   [ "$(bond-config search)" = none ]
   [ "$(bond-config lead model)" = opus ]
   [ "$(bond-config researcher model)" = sonnet ]
+  [ "$(bond-config polisher model)" = sonnet ]
 }
 
 @test "the global file overrides a default, key by key" {

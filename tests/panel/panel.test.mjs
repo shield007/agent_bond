@@ -92,14 +92,17 @@ test("with no lead it says how to start one", async () => {
   assert.match(text(bond.render()), /No lead is running/);
 });
 
-test("progress lines are read into tasks and spikes", async () => {
+test("progress lines are read into tasks, polish and spikes", async () => {
   herdr.terminals = [lead("app")];
-  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask login 1 0 0 0 2 0\nspike cache 1" } });
+  const { bond } = await panel({
+    "bond-progress": { "/w/app": "plan 1\ntask login 1 0 0 0 2 0\npolish polish-feature-x 1 0\nspike cache 1" },
+  });
 
   assert.deepEqual(bond.progress.app, {
     plan: true,
     tasks: [{ id: "login", code: 1, test: 0, integrated: 0, passed: 0, reviews: 2, merged: 0 }],
     spikes: [{ id: "cache", done: true }],
+    polish: { id: "polish-feature-x", started: true, done: false },
   });
 });
 
@@ -313,6 +316,34 @@ test("a file that cannot be read shows why", async () => {
   await cx.settle();
 
   assert.match(text(bond.render()), /No such file/);
+});
+
+test("after every task merges, Polish is the step in progress and shows its polisher", async () => {
+  herdr.terminals = [
+    lead("app"),
+    agent("t1", "/w/app/.bond/wt/polish-feature-x", { role: "polisher", polish: "polish-feature-x" }),
+  ];
+  const { bond, cx } = await panel({
+    "bond-progress": { "/w/app": "plan 1\ntask a 1 1 1 2 2 1\npolish polish-feature-x 1 0" },
+    "bond-tokens": { "/w/app": "polish polish-feature-x 4000 0 0" },
+  });
+
+  const shown = rows(bond.render());
+  assert.ok(shown.includes("✓ Merge"));
+  assert.ok(shown.includes("Polish now"));
+  assert.ok(shown.some((row) => row.startsWith("polish") && row.endsWith("4k · nits being fixed")));
+  assert.ok(shown.includes("polisher working · t1"));
+  assert.ok(!text(bond.render()).includes("other"));
+
+  byId(bond.render(), "bond-polish-app").hover(true, cx);
+  assert.match(byId(bond.render(), "bond-file-app-polish-feature-x").tooltip, /polish-feature-x\.md/);
+});
+
+test("a round is over only once its polish is done", async () => {
+  herdr.terminals = [lead("app")];
+  const { bond } = await panel({ "bond-progress": { "/w/app": "plan 1\ntask a 1 1 1 2 2 1\npolish polish-feature-x 1 1" } });
+
+  assert.ok(rows(bond.render()).includes("Plan now"));
 });
 
 test("clicking a row goes to that agent", async () => {

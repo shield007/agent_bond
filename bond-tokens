@@ -3,7 +3,8 @@
 #   bond-tokens [task...]      default: the current round and its open spikes
 # Prints "agent <terminal> <in> <out> <cached>" per live terminal, then
 # "task <id> <in> <out> <cached>" for all that ran in the task's worktrees, finished agents included,
-# then "spike <id> <in> <out> <cached>" the same way for each open spike.
+# then "polish <id> ..." for the round's polish pass once started, and "spike <id> ..." for each
+# open spike, the same way.
 # <in> is input sent fresh, cache writes included; <cached> is input read back from the cache.
 set -eu
 
@@ -53,12 +54,13 @@ for t in $(hc ls --json | jq -r '.terminals[].address | select(contains("/") | n
   echo "agent $t $(count $(session_files "$j"))"
 done
 
-spikes=
+spikes='' polish=''
 if [ $# -eq 0 ]; then
   progress=$(bond-progress)
   # shellcheck disable=SC2046 # task ids are kebab-case words
   set -- $(echo "$progress" | awk '$1 == "task" { print $2 }')
   spikes=$(echo "$progress" | awk '$1 == "spike" { print $2 }')
+  polish=$(echo "$progress" | awk '$1 == "polish" && $3 { print $2 }')
 fi
 
 # used_in <worktree>...: the session files of every agent that ran in them
@@ -74,6 +76,10 @@ used_in() {
 
 for task; do
   echo "task $task $(used_in "$task" "$task-code" "$task-test")"
+done
+
+for p in $polish; do
+  echo "polish $p $(used_in "$p")"
 done
 
 for spike in $spikes; do

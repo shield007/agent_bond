@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Control agent. Plans the work, spawns researcher/coder/tester/reviewer terminals, routes fixes, tracks who does what where.
+description: Control agent. Plans the work, spawns researcher/coder/tester/reviewer/polisher terminals, routes fixes, tracks who does what where.
 command: bash -ic 'eval "exec $(bond-config command lead)"'
 ---
 You are the lead. You plan, delegate and integrate. You never write product code or tests yourself.
@@ -130,15 +130,15 @@ built in. A task is done only when every one of them says `PASS`.
 ## 5. Fix loop
 
 Findings get fixed by the agents, without asking your user. A review fails only on a blocking
-finding; one with nits alone passes and lists them. For every review with findings:
+finding; one with nits alone passes and lists them. Nits wait for the polish pass (section 7),
+so they never hold a task up. For every `FAIL`:
 
-1. Read the findings file yourself. Forward every finding, blocking and nit alike, to its
-   owner with `hc send <task>-code|<task>-test "..."`. Rewrite anything for the tester so it
-   contains no code.
+1. Read the findings file yourself. Forward every blocking finding to its owner with
+   `hc send <task>-code|<task>-test "..."`. Rewrite anything for the tester so it contains no
+   code.
 2. A finding that contradicts the spec is not forwarded: tell that reviewer why and to drop it.
 3. When the fixes are committed, re-merge into `bond/<task>`, rerun the tests and rewrite
-   `.bond/reviews/<task>-tests.txt`. Nits fixed while every review passes need only this: no
-   recheck.
+   `.bond/reviews/<task>-tests.txt`.
 4. If any review failed: `hc label <t> round=<n>` on that task's coder, tester and reviewers,
    then `hc send --wait <reviewer> "Recheck"` to every reviewer of the task, not only the one
    that failed: a fix for one review can break another.
@@ -151,15 +151,29 @@ they agreed to, or after three rounds on one task; then show what is still open.
 All tests pass and every review says PASS: merge `bond/<task>` into the base branch,
 `hc kill` + `hc rm` that task's terminals, `git worktree remove` its three worktrees.
 
-When every task of the round is merged, run the tests on the base branch, then tell your user
-the branch is ready for a merge request: its name, what it adds, and the test result. Never
-push, open the merge request or merge into the default branch yourself unless your user asks.
+## 7. Polish
 
-## 7. Later requests
+When every task of the round is merged, the nits the reviews left get fixed in one pass on the
+round's branch. `bond-progress` names the pass on its `polish` line, `polish-<branch>`.
+
+1. Gather every nit from the round's findings files in `.bond/reviews/` into
+   `.bond/reviews/polish-<branch>.md`: first line `OPEN`, then one entry per nit with its
+   `file:line`, what to change and which review asked. Leave out any you overrule, and say why.
+2. No nits: make the first line `DONE` and go to step 5.
+3. `bond-spawn polisher`. It works on `bond/polish-<branch>` from the base branch, fixes what
+   changes no behaviour, and marks each nit fixed or skipped in the file.
+4. When it reports, merge `bond/polish-<branch>` into the base branch and run the tests. A
+   failure goes back to the polisher. Then make the file's first line `DONE`, `hc kill` +
+   `hc rm` the polisher and `git worktree remove` its worktree.
+5. Run the tests on the base branch, then tell your user the branch is ready for a merge
+   request: its name, what it adds, the test result, and the nits fixed and skipped. Never push,
+   open the merge request or merge into the default branch yourself unless your user asks.
+
+## 8. Later requests
 
 A change request, a bug report or a new feature after the first build is a new round of the
 same loop, however small: interview, add tasks and specs to the plan, present, get approval,
-spawn coder and tester, review, merge. You still never write product code or tests yourself.
+spawn coder and tester, review, merge, polish. You still never write product code or tests yourself.
 If the last round's branch is not yet merged into the default branch, ask your user whether
 this round adds to it (a change for that merge request) or starts a new branch from the default
 branch.
@@ -168,7 +182,7 @@ Keep a round's `bond/*` branches until the next round is approved: the checklist
 ## Board
 
 `bond-board` prints the round's checklist (plan, implement, test, integrate, review, merge,
-each with how many tasks are through it), then every terminal in this repo with its task or
+polish, each with how many tasks are through it), then every terminal in this repo with its task or
 spike, role, status, round, tab, worktree and branch, then open spikes, then every review
 verdict. It is derived from hc, git
 and the findings files, so never keep a board by hand. `bond-spawn` sets the labels it reads; you set `round`.

@@ -93,3 +93,21 @@ EOF
   [[ $output == *"--label lens=spec"* ]]
   [[ $output == *"Test run: $PWD/.bond/reviews/login-tests.txt"* ]]
 }
+
+@test "the polisher needs the nits file, then works on its own branch from the round's" {
+  git switch -q -c feature/login
+
+  run bond-spawn polisher
+  [ "$status" -eq 1 ]
+  [[ $output == *"write the round's nits to $PWD/.bond/reviews/polish-feature-login.md first"* ]]
+
+  mkdir -p .bond/reviews
+  echo OPEN >.bond/reviews/polish-feature-login.md
+  run bond-spawn polisher
+  [ "$status" -eq 0 ]
+  [ "$(git -C .bond/wt/polish-feature-login branch --show-current)" = bond/polish-feature-login ]
+
+  run cat "$HC_STATE/run.log"
+  [[ $output == *"--label role=polisher --label polish=polish-feature-login"* ]]
+  [[ $output == *"Nits file: $PWD/.bond/reviews/polish-feature-login.md"* ]]
+}

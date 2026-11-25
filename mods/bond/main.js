@@ -11,6 +11,7 @@ const ROLES = {
   tester: "Writes one task's tests from the spec alone, never seeing the code",
   reviewer: "Reviews one task once its code and tests are merged together",
   researcher: "Answers one open question for the plan; nothing it writes is merged",
+  polisher: "Fixes the round's review nits in one pass, once every task is merged",
 };
 const PROGRAM = "A terminal in this repo that is not a bond agent, such as a test run the lead started";
 
@@ -21,6 +22,7 @@ const STEPS = {
   Integrate: "Tasks whose code and tests are merged on the task's branch, where the tests run",
   Review: "Reviews passed, out of every review this round's tasks need",
   Merge: "Tasks merged into the round's branch",
+  Polish: "One pass over the round's branch fixing the nits reviews left, once every task is merged",
 };
 
 // What a terminal is doing: its doing label, else the title its program sets, unless that is a path.
@@ -92,6 +94,8 @@ export default class Bond extends View {
               return { id, code, test, integrated, passed, reviews, merged };
             }),
             spikes: rows.filter(([kind]) => kind === "spike").map(([, id, done]) => ({ id, done: done === "1" })),
+            polish: rows.filter(([kind]) => kind === "polish")
+              .map(([, id, started, done]) => ({ id, started: started === "1", done: done === "1" }))[0],
           };
         } catch (e) {
           this.progress[lead.address] = { error: String(e), tasks: [] };
@@ -253,7 +257,9 @@ export default class Bond extends View {
     const tasks = this.progress[lead.address]?.tasks ?? [];
     const busy = lead.status === "working" || lead.status === "blocked";
 
-    return tasks.length === 0 || (busy && tasks.every((t) => t.merged));
+    const polished = this.progress[lead.address]?.polish?.done ?? true;
+
+    return tasks.length === 0 || (busy && polished && tasks.every((t) => t.merged));
   }
 
   steps(lead) {
@@ -265,6 +271,7 @@ export default class Bond extends View {
       + ` Not yet: ${list(tasks.filter((t) => !t[key]).map((t) => t.id))}.`;
     const reviewing = tasks.filter((t) => t.passed < t.reviews).map((t) => `${t.id} ${t.passed}/${t.reviews}`);
     const approved = tasks.length > 0 && progress.plan;
+    const polish = tasks.length > 0 ? progress.polish : undefined;
 
     const rows = [
       ["Plan", approved ? 1 : 0, 1,
@@ -274,18 +281,20 @@ export default class Bond extends View {
       ["Integrate", sum("integrated"), tasks.length, split("integrated")],
       ["Review", sum("passed"), sum("reviews"), `Still to pass: ${list(reviewing)}.`],
       ["Merge", sum("merged"), tasks.length, split("merged")],
+      ["Polish", polish?.done ? 1 : 0, 1,
+        polish?.done ? "Done." : polish?.started ? "Fixing the round's nits." : "Starts once every task is merged."],
     ];
     const current = rows.findIndex(([, done, total]) => !(total > 0 && done === total));
 
     return rows.map(([label, done, total, detail], i) => this.step(lead, label, done, total, i === current, detail));
   }
 
-  // The round's tasks and open spikes, finished agents included, plus the live agents outside them.
-  total(lead, tasks, spikes, others) {
+  // The round's tasks, polish and open spikes, finished agents included, plus the live agents outside them.
+  total(lead, tasks, spikes, polish, others) {
     const c = theme();
     const tokens = this.tokens[lead.address] ?? {};
     const keys = [...tasks.map((task) => `task ${task.id}`), ...spikes.map((spike) => `spike ${spike.id}`),
-      ...[lead, ...others].map((t) => t.address)];
+      ...(polish ? [`polish ${polish.id}`] : []), ...[lead, ...others].map((t) => t.address)];
     const parts = keys.map((key) => tokens[key]).filter(Boolean);
     const sum = (key) => parts.reduce((n, t) => n + t[key], 0);
 
@@ -305,8 +314,10 @@ export default class Bond extends View {
     const progress = this.progress[lead.address];
     const tasks = this.interviewing(lead) ? [] : progress.tasks;
     const spikes = progress?.spikes ?? [];
+    const polish = tasks.length > 0 && progress.polish?.started ? progress.polish : null;
+    const polishers = polish ? team.filter((t) => t.labels?.polish === polish.id) : [];
     const others = team.filter((t) => !tasks.some((task) => task.id === t.labels?.task)
-      && !spikes.some((spike) => spike.id === t.labels?.spike));
+      && !spikes.some((spike) => spike.id === t.labels?.spike) && !polishers.includes(t));
     const waiting = team.filter((t) => t.status === "blocked");
     const mark = (done) => (done ? "✓" : "–");
 
@@ -331,7 +342,7 @@ export default class Bond extends View {
           .child(`Needs you: ${waiting.map((t) => t.name ?? idOf(t.address)).join(", ")}`)))
       .children([progress?.error, this.failed[lead.address]].filter(Boolean).map((error) =>
         div().text_color(c.blocked).child(error)))
-      .child(v_flex().gap(3).children(this.steps(lead)).children(this.total(lead, tasks, spikes, others)))
+      .child(v_flex().gap(3).children(this.steps(lead)).children(this.total(lead, tasks, spikes, polish, others)))
       .children(spikes.map((spike) => {
         const researchers = team.filter((t) => t.labels?.spike === spike.id);
         const question = researchers.map((t) => t.labels?.question).find(Boolean);
@@ -365,6 +376,19 @@ export default class Bond extends View {
               `${this.used(lead, `task ${task.id}`)}code ${mark(task.code)} · tests ${mark(task.test)}`
               + ` · reviews ${task.passed}/${task.reviews} · merged ${mark(task.merged)}`)))
           .children(team.filter((t) => t.labels?.task === task.id).map((t) => this.row(lead, t)))))
+      .when(Boolean(polish), (el) => el.child(v_flex().gap(1)
+        .child(h_flex().id(`bond-polish-${lead.address}`).px(8).pt(4).gap(8)
+          .tooltip(polish.done ? "The round's nits are fixed or set aside, each marked in the nits file"
+            : "One pass over the round's branch fixing the nits reviews left")
+          .on_hover(this.hovering(`polish ${lead.address}`))
+          .child(div().flex_1().truncate().text_color(c.muted).font_semibold().child("polish"))
+          .when(this.hovered === `polish ${lead.address}`, (el) =>
+            el.child(this.opener(lead, polish.id, "Nits", `.bond/reviews/${polish.id}.md`)))
+          .when(polishers.length > 0, (el) =>
+            el.child(this.button(lead, polish.id, polishers.some((t) => t.labels?.paused))))
+          .child(div().flex_none().text_color(c.dim)
+            .child(`${this.used(lead, `polish ${polish.id}`)}nits ${polish.done ? "done ✓" : "being fixed"}`)))
+        .children(polishers.map((t) => this.row(lead, t)))))
       .when(others.length > 0, (el) =>
         el.child(v_flex().gap(1)
           .child(div().id(`bond-other-${lead.address}`).px(8).pt(4).text_color(c.muted).font_semibold()

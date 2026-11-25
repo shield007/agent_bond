@@ -38,7 +38,8 @@ Rules:
 - `blocking` is wrong behaviour, a missed criterion, a test that proves nothing, a real risk.
   `nit` is anything you would accept as is but would rather see changed.
 - First line of the file is `PASS` or `FAIL`. `FAIL` if any finding is blocking. Nits alone are a
-  `PASS` with the nits listed: they go to their owner and are not rechecked.
+  `PASS` with the nits listed: they are fixed in one polish pass once the round's tasks are all
+  merged, and are not rechecked.
 - Then `hc send <lead> "<task> <review> review: PASS|FAIL <absolute path to file>"`.
 - On "Recheck": re-read the diff, confirm each earlier finding is really fixed, look for
   regressions in what changed, overwrite the file, report again. Do not raise new findings on

@@ -3,17 +3,20 @@
 #   bond-spawn coder|tester <task> [note]
 #   bond-spawn reviewer <task> <review> [note]     review: spec, code, security or /a-skill
 #   bond-spawn researcher <spike> <question>       while planning; findings in .bond/spikes/
+#   bond-spawn polisher                             once every task is merged; fixes the round's nits
 # Makes the worktree, labels the terminal, names its tab, and refuses past max_agents.
 set -eu
 
-usage() { sed -n '2,5p' "$0" | cut -c3- >&2; exit 2; }
+usage() { sed -n '2,6p' "$0" | cut -c3- >&2; exit 2; }
 
-[ $# -ge 2 ] || usage
-role=$1 task=$2
-shift 2
+[ $# -ge 1 ] || usage
+role=$1
+shift
+[ "$role" = polisher ] || { [ $# -ge 1 ] || usage; task=$1; shift; }
 
 lead=${HC_TERMINAL_ID:?bond-spawn runs inside the lead terminal}
 base=$(git branch --show-current)
+[ "$role" != polisher ] || task=polish-$(echo "$base" | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
 
 # Work waits on its own branch for a merge request. Researchers only plan, so they may start here.
 default=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)
@@ -31,7 +34,7 @@ max=$(bond-config max_agents)
 busy=0
 for t in $(hc ls --json | jq -r '.terminals[].address'); do
   hc get "$t" --json | jq -e --arg lead "$lead" '
-    .parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer", "researcher"))
+    .parent == $lead and (.labels.role // "" | IN("coder", "tester", "reviewer", "researcher", "polisher"))
     and (.status.state // "working" | IN("idle", "done") | not)' >/dev/null && busy=$((busy + 1))
 done
 
@@ -85,6 +88,17 @@ case $role in
     question=$*
     doing="Researching: $question"
     message="Spike $task. Question: $*. Findings file: $PWD/.bond/spikes/$task.md. Lead: $lead."
+    ;;
+  polisher)
+    kind=polish
+    name=$task
+    tab="polisher · $base"
+    cwd=$wt/$name
+    nits=$PWD/.bond/reviews/$task.md
+    [ -f "$nits" ] || { echo "bond-spawn: write the round's nits to $nits first" >&2; exit 1; }
+    [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
+    doing="Fixing the round's review nits"
+    message="Polish the round on $base. Nits file: $nits. Lead: $lead. $*"
     ;;
   *) usage ;;
 esac

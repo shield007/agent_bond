@@ -4,7 +4,7 @@ A team of coding agents on herdr-core, Claude Code by default: a lead plans the 
 you, then coders and testers build each task in parallel from the same spec, reviewers check
 the result, and findings go back to be fixed until every review passes.
 
-It is five `hc` templates, a few shell scripts and an optional Herdr panel. There is no daemon
+It is six `hc` templates, a few shell scripts and an optional Herdr panel. There is no daemon
 and no state beyond git and a `.bond/` folder in the repo being worked on.
 
 | role       | does                                                                 |
@@ -14,6 +14,7 @@ and no state beyond git and a `.bond/` folder in the repo being worked on.
 | `tester`   | writes that task's tests from the spec only, never seeing the code   |
 | `reviewer` | runs one review: `spec`, `code`, `security`, or a `/skill` of yours  |
 | `researcher` | answers one open question for the plan; may prototype, nothing is merged |
+| `polisher` | fixes the reviews' nits in one pass once every task of the round is merged |
 
 ## Requirements
 
@@ -34,9 +35,10 @@ ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond
 cp config.example ~/.config/agent_bond/config
 ```
 
-Check it: `hc templates` lists `lead`, `coder`, `tester`, `reviewer` and `researcher`.
+Check it: `hc templates` lists `lead`, `coder`, `tester`, `reviewer`, `researcher` and
+`polisher`.
 
-If `~/.config/herdr-core/templates` already exists, link the five files in `templates/` into
+If `~/.config/herdr-core/templates` already exists, link the six files in `templates/` into
 it instead.
 
 The status panel is a separate, optional step: see [Herdr panel](#herdr-panel).
@@ -57,8 +59,9 @@ bond "Add rate limiting to the public API"
 3. It writes `.bond/plan.md` and one spec per task, presents the plan and asks for approval.
    Type your approval, or what to change.
 4. It builds: a coder and a tester per task, tasks of a wave side by side, each in its own
-   worktree. Then one reviewer per configured review. Findings are fixed and re-reviewed
-   without asking you, up to three rounds per task.
+   worktree. Then one reviewer per configured review. Blocking findings are fixed and
+   re-reviewed without asking you, up to three rounds per task. Nits wait: once every task is
+   merged, one polisher fixes them all on the round's branch.
 5. On approval the lead puts the round on its own branch, `feature/<name>` or `bugfix/<name>`,
    unless you started it on a branch other than the default one. Finished tasks merge into that
    branch, never into `main`; `bond-spawn` refuses to start workers while the repo is on its
@@ -110,16 +113,18 @@ model = qwen3:14b
   in. A name starting with `/` is a Claude Code skill or command, which must be installed where
   Claude Code finds it (your user skills, or the repo's `.claude/`). A task merges only when all
   of them pass; findings from any of them go back to the coder or tester. A review fails only on
-  a blocking finding: nits alone pass, are still fixed, and cost no recheck. Reviewers read the
+  a blocking finding: nits alone pass and cost no recheck; they are fixed in the round's polish
+  pass. Reviewers read the
   lead's test run from `.bond/reviews/<task>-tests.txt` rather than each running the suite.
 - `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
   shelling out.
-- `max_agents`: the most coders, testers, reviewers and researchers one lead has working at once.
+- `max_agents`: the most coders, testers, reviewers, researchers and polishers one lead has
+  working at once.
 - `search`: `none`, or `grepai` to give every agent code search by meaning. See
   [Code search with grepai](#code-search-with-grepai).
-- `[agent:<role>]` for `lead`, `coder`, `tester`, `reviewer` and `researcher`. Leave out a
-  section or a key to keep its default (`claudecode`, with `opus` for lead and reviewer and
-  `sonnet` for coder, tester and researcher: the stronger model where judgement decides the
+- `[agent:<role>]` for `lead`, `coder`, `tester`, `reviewer`, `researcher` and `polisher`. Leave
+  out a section or a key to keep its default (`claudecode`, with `opus` for lead and reviewer and
+  `sonnet` for coder, tester, researcher and polisher: the stronger model where judgement decides the
   outcome, the cheaper one where most of the tokens go).
   - `agent`: `claudecode` or `pi`.
   - `model`: for Claude Code an alias (`fable`, `opus`, `sonnet`, `haiku`) or a full name; for
@@ -219,9 +224,9 @@ The root watcher keeps running after the lead stops: `grepai watch --stop` in th
 ## See who is doing what
 
 - Tabs: every agent is a tab in the lead's space: `lead · <repo>`, `coder · <task>`,
-  `tester · <task>`, `reviewer <review> · <task>`, `researcher · <spike>`.
+  `tester · <task>`, `reviewer <review> · <task>`, `researcher · <spike>`, `polisher · <branch>`.
 - `bond-board`, run in the repo: the round's checklist (plan, implement, test, integrate,
-  review, merge, each ticked once every task is through it), then task, role, terminal, status,
+  review, merge, polish, each ticked once every task is through it), then task, role, terminal, status,
   review round, tab, worktree and branch of every live terminal, then open spikes, the tokens
   used and every review verdict. Derived from `hc`, git, the findings files and the agents' session files each
   time.
@@ -231,13 +236,15 @@ The root watcher keeps running after the lead stops: `grepai watch --stop` in th
 - `hc ls`: every live terminal with its status.
 - Files: `.bond/plan.md`, `.bond/specs/`, `.bond/spikes/`, `.bond/reviews/`. Worktrees are in
   `.bond/wt/`, on branches `bond/<task>`, `bond/<task>-code`, `bond/<task>-test` and
-  `bond/<spike>-spike`. A spike is open while its branch exists or its findings are
-  uncommitted.
+  `bond/<spike>-spike` and `bond/polish-<branch>`. A spike is open while its branch exists or
+  its findings are uncommitted. The round's nits, and what became of each, are in
+  `.bond/reviews/polish-<branch>.md`.
 
 ## Herdr panel
 
 A live view of the same thing inside Herdr: each lead with its status and what it is doing, the
-round's checklist with ticks and counts, each open spike with its researcher and whether its
+round's checklist with ticks and counts (plan, implement, test, integrate, review, merge,
+polish), each open spike with its researcher and whether its
 findings are written, each task with its agents, the tokens each agent and
 task has used (input plus output; the total adds cached), anything waiting on you, and
 Pause/Resume buttons for the whole team, one task or one spike. Click a row to go to

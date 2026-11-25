@@ -9,12 +9,14 @@ progress=$(bond-progress)
 echo "$progress" | awk '
   $1 == "plan" { plan = $2 }
   $1 == "task" { n++; code += $3; test += $4; integ += $5; pass += $6; rev += $7; merged += $8 }
+  $1 == "polish" { polished = $4 }
   function step(label, done, total) {
     printf "[%s] %-9s %d/%d\n", (total > 0 && done == total ? "x" : " "), label, done, total
   }
   END {
     step("Plan", plan, 1); step("Implement", code, n); step("Test", test, n)
     step("Integrate", integ, n); step("Review", pass, rev); step("Merge", merged, n)
+    step("Polish", polished, 1)
   }'
 echo
 
@@ -31,7 +33,7 @@ for t in $(hc ls --json | jq -r '.terminals[].address'); do
 
   echo "$j" | jq -r --arg root "$root/" --arg branch "$branch" '
     .labels as $l
-    | [ $l.task // $l.spike // "-",
+    | [ $l.task // $l.spike // $l.polish // "-",
         ([$l.role // "program", $l.lens // empty] | join(" ")),
         ([.address, .name // empty] | join(" ")),
         .status.state // .state,
