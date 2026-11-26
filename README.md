@@ -55,7 +55,9 @@ bond "Add rate limiting to the public API"
    you trust the folder; answer it in that tab and the task is delivered afterwards.
 2. The lead interviews you. Answer its questions in its tab. Questions that need trying
    things out go to researchers, each in its own throwaway worktree; their findings land in
-   `.bond/spikes/` and shape the plan.
+   `.bond/spikes/` and shape the plan. A bug with an unknown cause, such as a flaky test, is
+   always researched first: reproduced on the default branch and this one, with failure rates
+   and evidence for the cause, before a fix is planned.
 3. It writes `.bond/plan.md` and one spec per task, presents the plan and asks for approval.
    Type your approval, or what to change.
 4. It builds: a coder and a tester per task, tasks of a wave side by side, each in its own
@@ -115,7 +117,8 @@ model = qwen3:14b
   of them pass; findings from any of them go back to the coder or tester. A review fails only on
   a blocking finding: nits alone pass and cost no recheck; they are fixed in the round's polish
   pass. Reviewers read the
-  lead's test run from `.bond/reviews/<task>-tests.txt` rather than each running the suite.
+  lead's test run from `.bond/reviews/<task>-tests.txt` rather than each running the suite;
+  `bond-spawn` starts no reviewer until that file names the integrated commit.
 - `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
   shelling out.
 - `max_agents`: the most coders, testers, reviewers, researchers and polishers one lead has

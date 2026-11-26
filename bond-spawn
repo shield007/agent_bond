@@ -75,6 +75,16 @@ case $role in
     esac
     mkdir -p .bond/reviews
     [ -d "$cwd" ] || { echo "bond-spawn: integrate first, $cwd does not exist" >&2; exit 1; }
+
+    # Reviewers read the lead's test run instead of running the suite, so it must be current.
+    tests=.bond/reviews/$task-tests.txt
+    head=$(git -C "$cwd" rev-parse HEAD)
+    ran=$(sed -n '1s/^commit //p' "$tests" 2>/dev/null || true)
+    if [ -z "$ran" ] || [ "$(git rev-parse -q --verify "$ran^{commit}" || true)" != "$head" ]; then
+      echo "bond-spawn: run the tests on $cwd first and write them to $PWD/$tests," \
+        "first line: commit $head" >&2
+      exit 1
+    fi
     message="Review: $review. Task $task. Findings file: $PWD/.bond/reviews/$task-$slug.md. Spec: .bond/specs/$task.md. Plan: .bond/plan.md. Diff: git diff $base...HEAD. Test run: $PWD/.bond/reviews/$task-tests.txt. Lead: $lead. $*"
     ;;
   researcher)

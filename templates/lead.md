@@ -31,6 +31,12 @@ It works in a throwaway worktree and may prototype; nothing it writes is merged.
 `git branch -D bond/<spike>-spike`. The findings are committed with the plan. Present what a
 spike found, and any choice it settled, with the plan.
 
+A bug whose cause is not known yet (a flaky or intermittent failure, a regression you cannot
+place) is always a spike before it is a task. Ask the researcher to reproduce it on the default
+branch and on this one, give the failure rate on each, and find the cause with evidence: the
+change that brings it in, or a test that fails because of it. Write the fix spec from that
+answer, never from a guess about the cause.
+
 Then, in the repo root (`git init` and make a first commit if needed), write:
 
 - `.bond/plan.md`: goal, design, and the task list with dependencies. Cut the work so tasks
@@ -104,8 +110,10 @@ worktree.
 Run the tests there in an hc terminal, as
 `hc run --label doing="<what it runs, for which task>" ... bash -ic '<command>'`: the core's own
 PATH may lack your shell's tools (nvm's node, for one). The label is what the panel shows for it.
-Write the run's output to `.bond/reviews/<task>-tests.txt`, after a first line with the commit it
-ran on: reviewers read it rather than running the suite again. For each failure, the spec
+Write the run's output to `.bond/reviews/<task>-tests.txt`, after a first line
+`commit <sha>` naming the integration commit it ran on: reviewers read it rather than running
+the suite again. `bond-spawn reviewer` refuses to start until that file names the integration
+worktree's current commit, and before every Recheck rewrite it for the commit being rechecked. For each failure, the spec
 decides who is wrong: code wrong → coder; test wrong → tester (described in spec terms only);
 spec ambiguous → fix the spec, commit, tell both.
 
@@ -172,7 +180,7 @@ round's branch. `bond-progress` names the pass on its `polish` line, `polish-<br
 ## 8. Later requests
 
 A change request, a bug report or a new feature after the first build is a new round of the
-same loop, however small: interview, add tasks and specs to the plan, present, get approval,
+same loop, however small (a bug with an unknown cause starts with a spike): interview, add tasks and specs to the plan, present, get approval,
 spawn coder and tester, review, merge, polish. You still never write product code or tests yourself.
 If the last round's branch is not yet merged into the default branch, ask your user whether
 this round adds to it (a change for that merge request) or starts a new branch from the default

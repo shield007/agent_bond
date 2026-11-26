@@ -82,10 +82,22 @@ EOF
   [ "$status" -eq 0 ]
 }
 
-@test "a reviewer is pointed at the lead's test run" {
+@test "a reviewer waits for the lead's test run of the integrated commit" {
   git switch -q -c feature/login
-  mkdir -p .bond/wt/login
+  git worktree add -q .bond/wt/login -b bond/login
+  mkdir -p .bond/reviews
+  head=$(git -C .bond/wt/login rev-parse HEAD)
 
+  run bond-spawn reviewer login spec
+  [ "$status" -eq 1 ]
+  [[ $output == *"run the tests on .bond/wt/login first"*"first line: commit $head"* ]]
+
+  git -C .bond/wt/login commit -q --allow-empty -m newer
+  printf 'commit %s\nok\n' "$head" >.bond/reviews/login-tests.txt
+  run bond-spawn reviewer login spec
+  [ "$status" -eq 1 ]
+
+  printf 'commit %s\nok\n' "$(git -C .bond/wt/login rev-parse --short HEAD)" >.bond/reviews/login-tests.txt
   run bond-spawn reviewer login spec
   [ "$status" -eq 0 ]
 
