@@ -31,7 +31,7 @@ From this repo:
 ```sh
 mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-test" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" "$PWD/bond-search" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-approve" "$PWD/bond-spawn" "$PWD/bond-test" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" "$PWD/bond-search" ~/.local/bin/
 cp config.example ~/.config/agent_bond/config
 ```
 
@@ -69,6 +69,9 @@ bond "Add rate limiting to the public API"
    branch, never into `main`; `bond-spawn` refuses to start workers while the repo is on its
    default branch. When the round is done the lead says the branch is ready for a merge
    request. Nothing is pushed, and no merge request is opened, unless you ask.
+6. `.bond/` stays out of git: `bond` lists it in `.git/info/exclude`, so the plan, specs and
+   reviews never reach a merge request. A repo that already tracks it gets a warning with the
+   command to untrack it.
 
 Later requests go to the same lead in its tab; each is a new round of the same loop.
 
@@ -90,7 +93,7 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 | `bond-tokens [task...]` | you and the panel | prints the tokens used per live agent, task and open spike |
 | `bond-pause pause\|resume [task]` | you | stops or restarts the team, or one task |
 | `bond-config <key>`, `bond-config <role> <key>`, `bond-config command <role>` | you | prints a setting, or a role's launch command, as it currently applies |
-| `bond-spawn`, `bond-test`, `bond-tab`, `bond-progress`, `bond-search` | the lead and the panel | start a worker, run a task's tests, name its tab, compute the checklist, ready code search |
+| `bond-approve`, `bond-spawn`, `bond-test`, `bond-tab`, `bond-progress`, `bond-search` | the lead and the panel | record the approved round, start a worker, run a task's tests, name its tab, compute the checklist, ready code search |
 
 ## Configure
 
@@ -247,8 +250,9 @@ The root watcher keeps running after the lead stops: `grepai watch --stop` in th
 - `hc ls`: every live terminal with its status.
 - Files: `.bond/plan.md`, `.bond/specs/`, `.bond/spikes/`, `.bond/reviews/`. Worktrees are in
   `.bond/wt/`, on branches `bond/<task>`, `bond/<task>-code`, `bond/<task>-test` and
-  `bond/<spike>-spike` and `bond/polish-<branch>`. A spike is open while its branch exists or
-  its findings are uncommitted. The round's nits, and what became of each, are in
+  `bond/<spike>-spike` and `bond/polish-<branch>`. `.bond/rounds` has a line per approved
+  round: its branch and tasks. A spike is open while its branch exists or its findings are newer
+  than the last approval. The round's nits, and what became of each, are in
   `.bond/reviews/polish-<branch>.md`.
 
 ## Herdr panel
@@ -310,10 +314,11 @@ must be on the PATH.
   `~/.pi/agent`, on the machine the agents run on. Neither format is a documented interface. pi
   does not say which session a process writes, so a pi agent is matched by folder and start
   time: reviewers on pi started together in one task may swap counts. Task totals are exact.
-- The checklist reads the round from git: specs not yet committed are a plan awaiting approval,
-  and the specs added by the latest such commit are the round being built. It follows the branch
-  names `bond-spawn` creates, so a lead that names branches differently will not tick. A round
-  whose branches are all gone counts as over: the checklist is empty until the next plan.
+- The checklist reads the round from the last line of `.bond/rounds`, which the lead writes
+  with `bond-approve`; specs written since and in no round are a plan awaiting approval. It
+  follows the branch names `bond-spawn` creates, so a lead that names branches differently will
+  not tick. A round whose branches are all gone counts as over: the checklist is empty until the
+  next plan.
 
 ## Development
 

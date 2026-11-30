@@ -4,6 +4,12 @@ set -eu
 
 [ $# -ge 1 ] || { echo "usage: bond \"what to build\"" >&2; exit 2; }
 
+# The plan, specs and reviews live in .bond/ and never reach a merge request.
+exclude=$(git rev-parse --git-common-dir)/info/exclude
+grep -qx /.bond/ "$exclude" 2>/dev/null || { mkdir -p "${exclude%/*}"; echo /.bond/ >>"$exclude"; }
+[ -z "$(git ls-files .bond)" ] ||
+  echo "bond: .bond/ is tracked on this branch. Untrack it: git rm -r -q --cached .bond && git commit" >&2
+
 space=$(hc get "${HC_TERMINAL_ID:-}" --json 2>/dev/null | jq -r '.labels["herdr.space"] // empty')
 name="lead-$(basename "$PWD" | tr -c 'a-z0-9\n' '-' | cut -c1-27)"
 search=$(bond-search .)

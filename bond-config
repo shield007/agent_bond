@@ -78,7 +78,7 @@ command_for() {
   case $(setting "agent:$1" agent) in
     claudecode | claude)
       case $1 in
-        lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-spawn:*)" "Bash(bond-test:*)" "Bash(bond-config:*)"' ;;
+        lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-approve:*)" "Bash(bond-spawn:*)" "Bash(bond-test:*)" "Bash(bond-config:*)"' ;;
         reviewer) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"' ;;
         *) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git:*)"' ;;
       esac

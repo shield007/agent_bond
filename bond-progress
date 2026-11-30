@@ -1,5 +1,6 @@
 #!/bin/sh
-# How far each task of the repo you are in has got, derived from git and the findings files:
+# How far each task of the repo you are in has got, derived from git, .bond/rounds and the
+# findings files:
 #   bond-progress [task...]      default: the current round
 # Prints "plan 0|1", then per task: "task <id> <code> <test> <integrated> <passed> <reviews> <merged>",
 # then "polish <id> <started> <done>" for the round's nits, then per open spike:
@@ -21,23 +22,32 @@ built() {
   has "bond/$1" && [ "$(git rev-list --count "$base..bond/$1")" -gt 0 ] && ! working "$1"
 }
 
-# The round is read from git: specs written but not yet committed are a plan awaiting approval;
-# otherwise it is the specs added by the latest commit that added any. A committed round with
-# none of its branches is over and cleaned up, so the next one is still being planned.
+# Written since the last approval, or ever when there was none.
+since() {
+  if [ -f .bond/rounds ]; then
+    find "$1" -name '*.md' -newer .bond/rounds 2>/dev/null
+  else
+    find "$1" -name '*.md' 2>/dev/null
+  fi | sed 's|.*/||; s|\.md$||'
+}
+
+# The round is the last line of .bond/rounds, "<branch> <task>...", which bond-approve appends.
+# Specs written since, in no round, are a plan awaiting approval. A round with none of its
+# branches is over and cleaned up, so the next one is still being planned.
 plan=1
 if [ $# -eq 0 ]; then
-  drafts=$(git status --porcelain --untracked-files=all -- .bond/specs |
-    sed -nE 's/^(\?\?|A.) \.bond\/specs\/(.*)\.md$/\2/p')
+  approved=$(cut -d ' ' -f 2- .bond/rounds 2>/dev/null | tr ' ' '\n')
+  drafts=$(since .bond/specs | while read -r task; do
+    echo "$approved" | grep -qxF "$task" || echo "$task"
+  done)
 
   if [ -n "$drafts" ]; then
     plan=0
     # shellcheck disable=SC2086 # task ids are kebab-case words
     set -- $drafts
   else
-    commit=$(git log -1 --diff-filter=A --format=%H -- .bond/specs)
     # shellcheck disable=SC2046 # task ids are kebab-case words
-    [ -z "$commit" ] || set -- $(git show --diff-filter=A --name-only --format= "$commit" -- .bond/specs |
-      sed -n 's/^\.bond\/specs\/\(.*\)\.md$/\1/p')
+    [ ! -f .bond/rounds ] || set -- $(tail -n 1 .bond/rounds | cut -d ' ' -f 2-)
 
     started=0
     for task; do
@@ -83,11 +93,11 @@ if [ $# -gt 0 ]; then
   echo "polish $polish $started $done"
 fi
 
-# A spike is open while its branch exists or its findings are uncommitted; the lead deletes the
-# branch once it has read them, and they are committed with the plan.
+# A spike is open while its branch exists or its findings are newer than the last approval; the
+# lead deletes the branch once it has read them, and the plan they shape is approved after.
 {
   git branch --list 'bond/*-spike' --format='%(refname:short)' | sed 's|^bond/||; s|-spike$||'
-  git status --porcelain --untracked-files=all -- .bond/spikes | sed -nE 's/^.. \.bond\/spikes\/(.*)\.md$/\1/p'
+  since .bond/spikes
 } | sort -u | while read -r spike; do
   echo "spike $spike $([ -s ".bond/spikes/$spike.md" ] && echo 1 || echo 0)"
 done

@@ -28,7 +28,7 @@ It works in a throwaway worktree and may prototype; nothing it writes is merged.
 `<spike> spike done: <findings file>`, in `.bond/spikes/`. Read the file, ask follow-ups with
 `hc send` if needed, and fold the answer into the plan and specs, citing the file. Then
 `hc kill` + `hc rm` the researcher, `git worktree remove --force .bond/wt/<spike>-spike` and
-`git branch -D bond/<spike>-spike`. The findings are committed with the plan. Present what a
+`git branch -D bond/<spike>-spike`. Present what a
 spike found, and any choice it settled, with the plan.
 
 A bug whose cause is not known yet (a flaky or intermittent failure, a regression you cannot
@@ -50,11 +50,13 @@ Then, in the repo root (`git init` and make a first commit if needed), write:
   its tests reach through (the test-facing names and fields, how to build the thing under test,
   the fakes and clocks it takes, the timings and limits a test will wait on), so neither side
   guesses and the other has to match.
-- `.bond/.gitignore` containing `reviews/` and `wt/`.
+
+`.bond/` never goes into git: `bond` lists it in `.git/info/exclude`, so it stays out of every
+commit and merge request. Never commit, stage or remove it. Workers read their spec from the
+repo root by absolute path.
 
 Task ids are short kebab-case, at most 19 characters: hc caps terminal names at 32, and a
-reviewer is `<task>-rev-security`. `bond-spawn` refuses a coder or tester whose reviewers would
-not fit, so rename the task in the plan and spec rather than mid-round.
+reviewer is `<task>-rev-security`. `bond-approve` refuses a task whose reviewers would not fit.
 
 Then present the plan in your reply, so it can be approved without opening a file:
 
@@ -63,16 +65,21 @@ Then present the plan in your reply, so it can be approved without opening a fil
 - absolute paths to `plan.md` and each spec.
 
 End by asking for approval in plain text and stop. Do not use a question dialog for this: it
-covers what you just wrote. Leave the new specs uncommitted until then.
+covers what you just wrote.
 
 Once approved, put the round on its own branch. Work never lands on the repo's default branch
 (`main`, `master`, or what `origin/HEAD` names): it waits on its branch for a merge request.
-If you are on the default branch, `git switch -c feature/<short-name>` (`bugfix/` for a fix);
-the uncommitted specs come with you. If you are on another branch, it is already the round's
-branch. Then commit `.bond/` there, all of the round's specs in that one commit. That branch is
-the base branch from here on. The progress checklist reads the round from exactly that commit:
-uncommitted specs are a plan awaiting approval. `bond-spawn` refuses to start coders, testers
-or reviewers on the default branch.
+If you are on the default branch, `git switch -c feature/<short-name>` (`bugfix/` for a fix).
+If you are on another branch, it is already the round's branch. That branch is the base branch
+from here on. Then record the round:
+
+```sh
+bond-approve <task>...
+```
+
+with every task of the round. The progress checklist reads the round from it; specs not yet
+approved are a plan awaiting approval. To add a task to a running round, approve again with
+every task. `bond-approve` and `bond-spawn` refuse to work on the default branch.
 
 ## 2. Spawn (per task)
 
@@ -119,7 +126,7 @@ for CPU, ports and databases and fail in ways they never do alone. Start runs fo
 together anyway; they queue. Rerun before every Recheck, on the commit being rechecked.
 
 For each failure, the spec decides who is wrong: code wrong → coder; test wrong → tester (described in spec terms only);
-spec ambiguous → fix the spec, commit, tell both.
+spec ambiguous → fix the spec, tell both.
 
 ## 4. Review
 
@@ -187,7 +194,7 @@ round's branch. `bond-progress` names the pass on its `polish` line, `polish-<br
 
 A change request, a bug report or a new feature after the first build is a new round of the
 same loop, however small (a bug with an unknown cause starts with a spike): interview, add tasks and specs to the plan, present, get approval,
-spawn coder and tester, review, merge, polish. You still never write product code or tests yourself.
+`bond-approve` the new tasks, spawn coder and tester, review, merge, polish. You still never write product code or tests yourself.
 If the last round's branch is not yet merged into the default branch, ask your user whether
 this round adds to it (a change for that merge request) or starts a new branch from the default
 branch.

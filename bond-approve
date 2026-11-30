@@ -1,0 +1,39 @@
+#!/bin/sh
+# Record the round your user approved, from the repo root on the round's branch:
+#   bond-approve <task>...       every task of the round, each with .bond/specs/<task>.md
+# Appends "<branch> <task>..." to .bond/rounds, where the checklist reads the round. .bond/ stays
+# out of git, so the specs never reach a merge request.
+set -euf
+
+[ $# -ge 1 ] || { sed -n '2,5p' "$0" | cut -c3- >&2; exit 2; }
+slug() { echo "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//'; }
+
+base=$(git branch --show-current)
+default=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)
+case $base in
+  "${default:-main}" | main | master)
+    echo "bond-approve: the repo is on $base, its default branch. Put the round on its own branch" \
+      "first: git switch -c feature/<short-name>." >&2
+    exit 1
+    ;;
+esac
+
+for task; do
+  [ -f ".bond/specs/$task.md" ] || { echo "bond-approve: no spec at $PWD/.bond/specs/$task.md" >&2; exit 1; }
+
+  # hc names terminals with at most 32 characters, and reviewers are named <task>-rev-<review>.
+  for review in $(bond-config reviews) $(bond-config risky_reviews); do
+    rev=$(slug "$review")
+    [ $((${#task} + 5 + ${#rev})) -le 32 ] || {
+      echo "bond-approve: rename task $task to at most $((27 - ${#rev})) characters:" \
+        "its reviewer $task-rev-$rev passes hc's 32." >&2
+      exit 1
+    }
+  done
+done
+
+exclude=$(git rev-parse --git-common-dir)/info/exclude
+grep -qx /.bond/ "$exclude" 2>/dev/null || { mkdir -p "${exclude%/*}"; echo /.bond/ >>"$exclude"; }
+
+echo "$base $*" >>.bond/rounds
+echo "Round on $base: $*"

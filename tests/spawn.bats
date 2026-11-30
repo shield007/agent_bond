@@ -21,6 +21,7 @@ load helper
 
 @test "a coder gets its own worktree and branch, labelled with its task" {
   git switch -q -c feature/login
+  spec login
 
   run bond-spawn coder login "Mind the rate limit."
   [ "$status" -eq 0 ]
@@ -30,7 +31,7 @@ load helper
   run cat "$HC_STATE/run.log"
   [[ $output == *"--name login-code"* ]]
   [[ $output == *"--label role=coder --label task=login --label doing=Building login from its spec"* ]]
-  [[ $output == *"Spec: .bond/specs/login.md. Lead: lead. Mind the rate limit."* ]]
+  [[ $output == *"Spec: $PWD/.bond/specs/login.md. Lead: lead. Mind the rate limit."* ]]
 }
 
 @test "a researcher may start on the default branch and is labelled with its spike" {
@@ -73,6 +74,7 @@ max_agents = 1
 EOF
   echo '{"terminals":[{"address":"t1"}]}' >"$HC_STATE/ls.json"
   terminal t1 '{"parent":"lead","labels":{"role":"researcher"},"status":{"state":"working"}}'
+  spec login
 
   run bond-spawn coder login
   [ "$status" -eq 75 ]
@@ -136,6 +138,7 @@ EOF
 
 @test "a task whose reviewers' names would exceed hc's 32 is refused before any worktree" {
   git switch -q -c feature/graph
+  spec activity-guests-graph
 
   run bond-spawn coder activity-guests-graph
   [ "$status" -eq 1 ]
@@ -176,4 +179,21 @@ EOF2
   [ "$status" -eq 75 ]
   [[ $output == *"2 reviews to start"* ]]
   [ ! -e "$HC_STATE/run.log" ]
+}
+
+@test "workers get their spec and plan by absolute path, and need a spec" {
+  tested
+
+  run bond-spawn coder login
+  [ "$status" -eq 1 ]
+  [[ $output == *"no spec at $PWD/.bond/specs/login.md"* ]]
+  [ ! -d .bond/wt/login-code ]
+
+  spec login
+  bond-spawn tester login >/dev/null
+  bond-spawn reviewer login spec >/dev/null
+
+  run cat "$HC_STATE/run.log"
+  [[ ${lines[0]} == *"Spec: $PWD/.bond/specs/login.md."* ]]
+  [[ ${lines[1]} == *"Spec: $PWD/.bond/specs/login.md. Plan: $PWD/.bond/plan.md."* ]]
 }

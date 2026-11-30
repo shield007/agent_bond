@@ -6,8 +6,14 @@ idle() {
   terminal "$1" '{"status":{"state":"idle"}}'
 }
 
+# approve [task...]: approve the round on a feature branch, by default with every spec. Files
+# written before it are dated back, so the ones written after are newer whatever the clock's grain.
 approve() {
-  git add .bond && git commit -q -m plan
+  [ "$(git branch --show-current)" != main ] || git switch -q -c feature/round
+  find .bond -name '*.md' -exec touch -t 202001010000 {} +
+  # shellcheck disable=SC2046 # task ids are kebab-case words
+  [ $# -gt 0 ] || set -- $(find .bond/specs -name '*.md' | sed 's|.*/||; s|\.md$||')
+  bond-approve "$@" >/dev/null
 }
 
 @test "a repo without specs has no round" {
@@ -15,7 +21,7 @@ approve() {
   [ "$output" = "plan 0" ]
 }
 
-@test "uncommitted specs are a plan awaiting approval" {
+@test "specs with no approval yet are a plan awaiting approval" {
   spec login
   spec signup
 
@@ -40,6 +46,10 @@ approve() {
 
   run bond-progress
   [ "${lines[1]}" = "task login 0 0 0 0 2 0" ]
+
+  echo "# login, clarified" >.bond/specs/login.md
+  run bond-progress
+  [ "${lines[0]}" = "plan 1" ]
 
   idle login-code
   run bond-progress
@@ -81,7 +91,26 @@ approve() {
   [ "${lines[1]}" = "task login 0 0 0 1 3 0" ]
 }
 
-@test "a spike is open while its branch exists or its findings are uncommitted" {
+@test "the next round's specs are a new plan, and the last approval is the round" {
+  spec login
+  approve
+  branch_with_commit bond/login-code
+
+  spec signup
+  run bond-progress
+  [ "${lines[0]}" = "plan 0" ]
+  [ "${lines[1]}" = "task signup 0 0 0 0 2 0" ]
+  [[ $output != *login* ]]
+
+  approve signup
+  branch_with_commit bond/signup-code
+  run bond-progress
+  [ "${lines[0]}" = "plan 1" ]
+  [ "${lines[1]}" = "task signup 0 0 0 0 2 0" ]
+  [ "${#lines[@]}" -eq 3 ]
+}
+
+@test "a spike is open while its branch exists or its findings are newer than the last approval" {
   git branch bond/cache-spike
 
   run bond-progress
@@ -96,7 +125,8 @@ approve() {
   run bond-progress
   [ "${lines[1]}" = "spike cache 1" ]
 
-  git add .bond && git commit -q -m findings
+  spec cache-layer
+  approve
   run bond-progress
   [ "$output" = "plan 0" ]
 }

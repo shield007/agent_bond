@@ -88,6 +88,7 @@ case $role in
     name=$task-$suffix
     tab="$role · $task"
     cwd=$wt/$name
+    [ -f ".bond/specs/$task.md" ] || { echo "bond-spawn: no spec at $PWD/.bond/specs/$task.md" >&2; exit 1; }
     # Its reviewers are named after it, so a name too long for them is refused before work starts.
     for review in $(bond-config reviews) $(bond-config risky_reviews); do
       rev=$(slug "$review")
@@ -95,7 +96,7 @@ case $role in
     done
     [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
     doing=$([ "$role" = coder ] && echo "Building $task from its spec" || echo "Writing tests for $task from its spec")
-    message="Task $task. Spec: .bond/specs/$task.md. Lead: $lead. $*"
+    message="Task $task. Spec: $PWD/.bond/specs/$task.md. Lead: $lead. $*"
     ;;
   reviewer)
     [ $# -ge 1 ] || usage
@@ -125,7 +126,7 @@ case $role in
         "first line: commit $head" >&2
       exit 1
     fi
-    message="Review: $review. Task $task. Findings file: $PWD/.bond/reviews/$task-$slug.md. Spec: .bond/specs/$task.md. Plan: .bond/plan.md. Diff: git diff $base...HEAD. Test run: $PWD/.bond/reviews/$task-tests.txt. Lead: $lead. $*"
+    message="Review: $review. Task $task. Findings file: $PWD/.bond/reviews/$task-$slug.md. Spec: $PWD/.bond/specs/$task.md. Plan: $PWD/.bond/plan.md. Diff: git diff $base...HEAD. Test run: $PWD/.bond/reviews/$task-tests.txt. Lead: $lead. $*"
     ;;
   researcher)
     [ $# -ge 1 ] || usage
