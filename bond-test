@@ -1,0 +1,55 @@
+#!/bin/sh
+# Run a task's tests on its integrated worktree, from the repo root:
+#   bond-test <task> [command]       command: default the test_command setting
+# Starts in its own hc terminal and returns; you are told when it exits. At most test_runs run
+# at once per repo, the rest wait their turn. Writes .bond/reviews/<task>-tests.txt:
+# "commit <sha>", the output, then "exit <code>".
+set -eu
+
+usage() { sed -n '2,6p' "$0" | cut -c3- >&2; exit 2; }
+
+if [ "${1:-}" = --run ]; then
+  out=$2 slots=$3 runs=$4 command=$5
+  mkdir -p "$slots"
+
+  # A slot is a directory holding its runner's pid; one whose runner died is free again.
+  slot=
+  while [ -z "$slot" ]; do
+    i=1
+    while [ "$i" -le "$runs" ]; do
+      if mkdir "$slots/$i" 2>/dev/null; then
+        slot=$slots/$i
+        echo $$ >"$slot/pid"
+        break
+      fi
+      pid=$(cat "$slots/$i/pid" 2>/dev/null || true)
+      [ -z "$pid" ] || kill -0 "$pid" 2>/dev/null || rm -rf "${slots:?}/$i"
+      i=$((i + 1))
+    done
+    [ -n "$slot" ] || { hc label "$HC_TERMINAL_ID" doing="Waiting for a test slot" >/dev/null 2>&1 || true; sleep 5; }
+  done
+  trap 'rm -rf "$slot" "$out.part" "$out.code"' EXIT
+  hc label "$HC_TERMINAL_ID" doing="Running the tests" >/dev/null 2>&1 || true
+
+  # Written aside and moved in whole, so a reviewer never reads half a run under a current commit.
+  echo "commit $(git rev-parse HEAD)" >"$out.part"
+  { rc=0; bash -ic "$command" 2>&1 || rc=$?; echo "$rc" >"$out.code"; } | tee -a "$out.part"
+  code=$(cat "$out.code")
+  echo "exit $code" >>"$out.part"
+  mv "$out.part" "$out"
+  exit "$code"
+fi
+
+[ $# -ge 1 ] || usage
+task=$1
+command=${2:-$(bond-config test_command)}
+[ -n "$command" ] || { echo "bond-test: give the test command, or set test_command" >&2; exit 2; }
+
+cwd=$PWD/.bond/wt/$task
+[ -d "$cwd" ] || { echo "bond-test: integrate first, $cwd does not exist" >&2; exit 1; }
+mkdir -p .bond/reviews
+slots=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/bond-test-slots
+
+hc run --bg --json --rm --name "$task-tests" --cwd "$cwd" --label "task=$task" \
+  --label "doing=Testing $task" "$(command -v "$0")" --run "$PWD/.bond/reviews/$task-tests.txt" \
+  "$slots" "$(bond-config test_runs)" "$command"

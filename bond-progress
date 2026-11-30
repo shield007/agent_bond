@@ -10,7 +10,7 @@ root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
 cd "$root"
 base=$(git branch --show-current)
 
-slug() { echo "$1" | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//'; }
+slug() { echo "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//'; }
 has() { git rev-parse -q --verify "refs/heads/$1" >/dev/null; }
 within() { has "$1" && has "$2" && git merge-base --is-ancestor "$1" "$2"; }
 working() { [ "$(hc get "$1" --json 2>/dev/null | jq -r '.status.state // "working"')" = working ]; }
@@ -76,7 +76,7 @@ done
 # Once every task is merged, the round's nits are fixed on one branch, named after the round's.
 # Started: the lead has written the nits file or the polish branch exists. Done: the file says DONE.
 if [ $# -gt 0 ]; then
-  polish=polish-$(slug "$base")
+  polish=polish-$(slug "$base" | cut -c1-25 | sed 's/-*$//')
   started=0 done=0
   { [ -f ".bond/reviews/$polish.md" ] || has "bond/$polish"; } && started=1
   [ "$(head -n 1 ".bond/reviews/$polish.md" 2>/dev/null)" = DONE ] && done=1

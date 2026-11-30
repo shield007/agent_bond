@@ -123,3 +123,57 @@ EOF
   [[ $output == *"--label role=polisher --label polish=polish-feature-login"* ]]
   [[ $output == *"Nits file: $PWD/.bond/reviews/polish-feature-login.md"* ]]
 }
+
+@test "a polisher's id is lower case and short enough for hc" {
+  git switch -q -c feature/OL-2709-graph-gap-3-and-more-besides
+  mkdir -p .bond/reviews
+  echo OPEN >.bond/reviews/polish-feature-ol-2709-graph-gap.md
+
+  run bond-spawn polisher
+  [ "$status" -eq 0 ]
+  [[ $(cat "$HC_STATE/run.log") == *"--name polish-feature-ol-2709-graph-gap "* ]]
+}
+
+@test "a task whose reviewers' names would exceed hc's 32 is refused before any worktree" {
+  git switch -q -c feature/graph
+
+  run bond-spawn coder activity-guests-graph
+  [ "$status" -eq 1 ]
+  [[ $output == *"activity-guests-graph-rev-security is 34 characters"*"at most 19 characters"* ]]
+  [ ! -d .bond/wt/activity-guests-graph-code ]
+  [ ! -e "$HC_STATE/run.log" ]
+}
+
+tested() {
+  git switch -q -c feature/login
+  git worktree add -q .bond/wt/login -b bond/login
+  mkdir -p .bond/reviews
+  printf 'commit %s\nok\n' "$(git -C .bond/wt/login rev-parse HEAD)" >.bond/reviews/login-tests.txt
+}
+
+@test "several reviews in one word each get a reviewer, with the note" {
+  tested
+
+  run bond-spawn reviewer login "spec /review,security" "Mind the cache."
+  [ "$status" -eq 0 ]
+
+  run cat "$HC_STATE/run.log"
+  [ "${#lines[@]}" -eq 3 ]
+  [[ ${lines[0]} == *"--name login-rev-spec "*"Mind the cache."* ]]
+  [[ ${lines[1]} == *"--name login-rev-review "*"--label lens=/review"*"Mind the cache."* ]]
+  [[ ${lines[2]} == *"--name login-rev-security "* ]]
+}
+
+@test "several reviews start all together or not at all" {
+  tested
+  repo_config <<'EOF2'
+max_agents = 2
+EOF2
+  echo '{"terminals":[{"address":"t1"}]}' >"$HC_STATE/ls.json"
+  terminal t1 '{"parent":"lead","labels":{"role":"coder"},"status":{"state":"working"}}'
+
+  run bond-spawn reviewer login "spec code"
+  [ "$status" -eq 75 ]
+  [[ $output == *"2 reviews to start"* ]]
+  [ ! -e "$HC_STATE/run.log" ]
+}

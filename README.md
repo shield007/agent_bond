@@ -31,7 +31,7 @@ From this repo:
 ```sh
 mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" "$PWD/bond-search" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-spawn" "$PWD/bond-test" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" "$PWD/bond-search" ~/.local/bin/
 cp config.example ~/.config/agent_bond/config
 ```
 
@@ -90,7 +90,7 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 | `bond-tokens [task...]` | you and the panel | prints the tokens used per live agent, task and open spike |
 | `bond-pause pause\|resume [task]` | you | stops or restarts the team, or one task |
 | `bond-config <key>`, `bond-config <role> <key>`, `bond-config command <role>` | you | prints a setting, or a role's launch command, as it currently applies |
-| `bond-spawn`, `bond-tab`, `bond-progress`, `bond-search` | the lead and the panel | start a worker, name its tab, compute the checklist, ready code search |
+| `bond-spawn`, `bond-test`, `bond-tab`, `bond-progress`, `bond-search` | the lead and the panel | start a worker, run a task's tests, name its tab, compute the checklist, ready code search |
 
 ## Configure
 
@@ -100,6 +100,8 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 reviews = spec code /review /their-review
 risky_reviews = security
 max_agents = 8
+test_runs = 1
+test_command = make test
 
 [agent:lead]
 agent = claudecode
@@ -118,11 +120,17 @@ model = qwen3:14b
   a blocking finding: nits alone pass and cost no recheck; they are fixed in the round's polish
   pass. Reviewers read the
   lead's test run from `.bond/reviews/<task>-tests.txt` rather than each running the suite;
-  `bond-spawn` starts no reviewer until that file names the integrated commit.
+  `bond-spawn` starts no reviewer until that file names the integrated commit. A task's reviews
+  start together or, past `max_agents`, not at all.
 - `risky_reviews`: added for tasks that touch input parsing, auth, secrets, files, network or
   shelling out.
 - `max_agents`: the most coders, testers, reviewers, researchers and polishers one lead has
   working at once.
+- `test_runs`: how many task test suites run at once, per repo. The lead runs them with
+  `bond-test`, which queues the rest. Suites side by side compete for CPU, ports and databases,
+  which makes timing-sensitive tests fail; raise it for suites that keep to themselves.
+- `test_command`: the command `bond-test` runs in a task's integrated worktree when the lead
+  gives none. Empty by default: the lead works it out from the repo.
 - `search`: `none`, or `grepai` to give every agent code search by meaning. See
   [Code search with grepai](#code-search-with-grepai).
 - `[agent:<role>]` for `lead`, `coder`, `tester`, `reviewer`, `researcher` and `polisher`. Leave
@@ -292,6 +300,8 @@ must be on the PATH.
 - Templates start Claude through `bash -ic`, because herdr-core's own PATH may lack what your
   shell adds (nvm, `~/.local/bin`).
 - The tester's isolation is a separate worktree plus instructions, not a sandbox.
+- hc caps terminal names at 32 characters, so task ids are at most 19 (room for
+  `-rev-security`); `bond-spawn` refuses a longer one before its coder starts.
 - `max_agents` is enforced by `bond-spawn`; a lead that started workers some other way would
   not be held to it.
 - Agent, model and effort are per role. All reviewers share them, whichever review they run.

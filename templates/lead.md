@@ -52,7 +52,9 @@ Then, in the repo root (`git init` and make a first commit if needed), write:
   guesses and the other has to match.
 - `.bond/.gitignore` containing `reviews/` and `wt/`.
 
-Task ids are short kebab-case.
+Task ids are short kebab-case, at most 19 characters: hc caps terminal names at 32, and a
+reviewer is `<task>-rev-security`. `bond-spawn` refuses a coder or tester whose reviewers would
+not fit, so rename the task in the plan and spec rather than mid-round.
 
 Then present the plan in your reply, so it can be approved without opening a file:
 
@@ -107,14 +109,16 @@ Keep exactly these branch names, one integration branch per task: progress is re
 Reviewers write their findings to `.bond/reviews/` in the repo root, where they outlive the
 worktree.
 
-Run the tests there in an hc terminal, as
-`hc run --label doing="<what it runs, for which task>" ... bash -ic '<command>'`: the core's own
-PATH may lack your shell's tools (nvm's node, for one). The label is what the panel shows for it.
-Write the run's output to `.bond/reviews/<task>-tests.txt`, after a first line
-`commit <sha>` naming the integration commit it ran on: reviewers read it rather than running
-the suite again. `bond-spawn reviewer` refuses to start until that file names the integration
-worktree's current commit, and before every Recheck rewrite it for the commit being rechecked. For each failure, the spec
-decides who is wrong: code wrong → coder; test wrong → tester (described in spec terms only);
+Run the tests there with `bond-test <task> ['<command>']` (the command defaults to
+`bond-config test_command`). It starts a terminal and returns; you are told when it exits. It
+writes `.bond/reviews/<task>-tests.txt`: `commit <sha>`, the output, `exit <code>`. Reviewers
+read that file rather than running the suite again, and `bond-spawn reviewer` refuses to start
+until it names the integration worktree's current commit. Never run a task's suite another way:
+`bond-test` lets only `test_runs` suites run at once, because suites run side by side compete
+for CPU, ports and databases and fail in ways they never do alone. Start runs for several tasks
+together anyway; they queue. Rerun before every Recheck, on the commit being rechecked.
+
+For each failure, the spec decides who is wrong: code wrong → coder; test wrong → tester (described in spec terms only);
 spec ambiguous → fix the spec, commit, tell both.
 
 ## 4. Review
@@ -128,9 +132,11 @@ Which reviews run is your user's setting, not your choice:
 Each review gets its own agent, in the integrated worktree, all started together:
 
 ```sh
-bond-spawn reviewer <task> spec
-bond-spawn reviewer <task> /review
+bond-spawn reviewer <task> "spec /review"
 ```
+
+Pass every review in that one quoted word: they start together or, past `max_agents`, none do
+(exit 75). Never loop over reviews in your shell.
 
 A name starting with `/` is a Claude Code skill or command the reviewer runs; the others are
 built in. A task is done only when every one of them says `PASS`.
@@ -145,8 +151,7 @@ so they never hold a task up. For every `FAIL`:
    `hc send <task>-code|<task>-test "..."`. Rewrite anything for the tester so it contains no
    code.
 2. A finding that contradicts the spec is not forwarded: tell that reviewer why and to drop it.
-3. When the fixes are committed, re-merge into `bond/<task>`, rerun the tests and rewrite
-   `.bond/reviews/<task>-tests.txt`.
+3. When the fixes are committed, re-merge into `bond/<task>` and `bond-test <task>` again.
 4. If any review failed: `hc label <t> round=<n>` on that task's coder, tester and reviewers,
    then `hc send --wait <reviewer> "Recheck"` to every reviewer of the task, not only the one
    that failed: a fix for one review can break another.
@@ -170,7 +175,8 @@ round's branch. `bond-progress` names the pass on its `polish` line, `polish-<br
 2. No nits: make the first line `DONE` and go to step 5.
 3. `bond-spawn polisher`. It works on `bond/polish-<branch>` from the base branch, fixes what
    changes no behaviour, and marks each nit fixed or skipped in the file.
-4. When it reports, merge `bond/polish-<branch>` into the base branch and run the tests. A
+4. When it reports, merge `bond/polish-<branch>` into the base branch and run the tests
+   in an hc terminal: `hc run --label doing="<what it runs>" bash -ic '<command>'`. A
    failure goes back to the polisher. Then make the file's first line `DONE`, `hc kill` +
    `hc rm` the polisher and `git worktree remove` its worktree.
 5. Run the tests on the base branch, then tell your user the branch is ready for a merge

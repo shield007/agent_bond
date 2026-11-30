@@ -1,6 +1,7 @@
 #!/bin/sh
 # Print one agent_bond setting:
-#   bond-config <key>              a general setting: reviews, risky_reviews, max_agents, search
+#   bond-config <key>              a general setting: reviews, risky_reviews, max_agents, search,
+#                                  test_runs, test_command
 #   bond-config <role> <key>       agent, model, provider or effort of lead, coder, tester,
 #                                  reviewer, researcher, polisher
 #   bond-config command <role>     the command that starts that role's agent
@@ -12,6 +13,8 @@ defaults='reviews = spec code
 risky_reviews = security
 max_agents = 8
 search = none
+test_runs = 1
+test_command =
 
 [agent:lead]
 agent = claudecode
@@ -43,7 +46,7 @@ agent = claudecode
 model = sonnet
 effort = default'
 
-[ $# -ge 1 ] || { sed -n '2,6p' "$0" | cut -c3- >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,7p' "$0" | cut -c3- >&2; exit 2; }
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null)" 2>/dev/null || true)
 
@@ -75,7 +78,7 @@ command_for() {
   case $(setting "agent:$1" agent) in
     claudecode | claude)
       case $1 in
-        lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-spawn:*)" "Bash(bond-config:*)"' ;;
+        lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-spawn:*)" "Bash(bond-test:*)" "Bash(bond-config:*)"' ;;
         reviewer) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"' ;;
         *) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git:*)"' ;;
       esac

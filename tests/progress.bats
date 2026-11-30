@@ -119,3 +119,13 @@ approve() {
   run bond-progress
   [ "${lines[2]}" = "polish polish-feature-login 1 1" ]
 }
+
+@test "the polish id matches bond-spawn's: lower case, at most 32 characters" {
+  git switch -q -c feature/OL-2709-graph-gap-3-and-more-besides
+  spec login
+  approve
+  branch_with_commit bond/login-code
+
+  run bond-progress
+  [ "${lines[2]}" = "polish polish-feature-ol-2709-graph-gap 0 0" ]
+}

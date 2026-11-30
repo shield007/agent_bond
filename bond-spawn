@@ -1,13 +1,23 @@
 #!/bin/sh
 # Start one worker for the lead that calls it, from the repo root:
 #   bond-spawn coder|tester <task> [note]
-#   bond-spawn reviewer <task> <review> [note]     review: spec, code, security or /a-skill
+#   bond-spawn reviewer <task> "<review>..." [note] review: spec, code, security or /a-skill;
+#                                                   several, one quoted word, start together
 #   bond-spawn researcher <spike> <question>       while planning; findings in .bond/spikes/
 #   bond-spawn polisher                             once every task is merged; fixes the round's nits
 # Makes the worktree, labels the terminal, names its tab, and refuses past max_agents.
-set -eu
+set -euf
 
-usage() { sed -n '2,6p' "$0" | cut -c3- >&2; exit 2; }
+usage() { sed -n '2,7p' "$0" | cut -c3- >&2; exit 2; }
+slug() { echo "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//'; }
+
+# hc names terminals with at most 32 characters.
+fits() {
+  [ "${#1}" -le 32 ] || {
+    echo "bond-spawn: the terminal name $1 is ${#1} characters, hc allows 32. $2" >&2
+    exit 1
+  }
+}
 
 [ $# -ge 1 ] || usage
 role=$1
@@ -16,7 +26,7 @@ shift
 
 lead=${HC_TERMINAL_ID:?bond-spawn runs inside the lead terminal}
 base=$(git branch --show-current)
-[ "$role" != polisher ] || task=polish-$(echo "$base" | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
+[ "$role" != polisher ] || task=polish-$(slug "$base" | cut -c1-25 | sed 's/-*$//')
 
 # Work waits on its own branch for a merge request. Researchers only plan, so they may start here.
 default=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)
@@ -38,6 +48,31 @@ for t in $(hc ls --json | jq -r '.terminals[].address'); do
     and (.status.state // "working" | IN("idle", "done") | not)' >/dev/null && busy=$((busy + 1))
 done
 
+# Several reviews start all at once or not at all, so a retry never doubles one up.
+if [ "$role" = reviewer ] && [ $# -ge 1 ]; then
+  # shellcheck disable=SC2046 # one review per word
+  set -- $(echo "$1" | tr ',' ' ') -- "$(shift; echo "$*")"
+  reviews=
+  while [ "$1" != -- ]; do reviews="$reviews $1"; shift; done
+  note=$2
+  # shellcheck disable=SC2086 # one review per word
+  set -- $reviews ${note:+"$note"}
+  want=$(echo "$reviews" | wc -w | tr -d ' ')
+
+  if [ "$want" -gt 1 ]; then
+    [ $((busy + want)) -le "$max" ] || {
+      echo "bond-spawn: $busy agents busy, max_agents is $max, $want reviews to start." \
+        "Run 'hc wait --children any', then retry." >&2
+      exit 75
+    }
+    rc=0
+    for review in $reviews; do
+      "$0" reviewer "$task" "$review" ${note:+"$note"} || rc=$?
+    done
+    exit "$rc"
+  fi
+fi
+
 [ "$busy" -lt "$max" ] || {
   echo "bond-spawn: $busy agents busy, max_agents is $max. Run 'hc wait --children any', then retry." >&2
   exit 75
@@ -53,6 +88,11 @@ case $role in
     name=$task-$suffix
     tab="$role · $task"
     cwd=$wt/$name
+    # Its reviewers are named after it, so a name too long for them is refused before work starts.
+    for review in $(bond-config reviews) $(bond-config risky_reviews); do
+      rev=$(slug "$review")
+      fits "$task-rev-$rev" "Rename task $task to at most $((27 - ${#rev})) characters."
+    done
     [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
     doing=$([ "$role" = coder ] && echo "Building $task from its spec" || echo "Writing tests for $task from its spec")
     message="Task $task. Spec: .bond/specs/$task.md. Lead: $lead. $*"
@@ -61,7 +101,7 @@ case $role in
     [ $# -ge 1 ] || usage
     review=$1
     shift
-    slug=$(echo "$review" | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
+    slug=$(slug "$review")
     name=$task-rev-$slug
     tab="reviewer $review · $task"
     cwd=$wt/$task
@@ -93,6 +133,7 @@ case $role in
     name=$task-spike
     tab="researcher · $task"
     cwd=$wt/$name
+    fits "$name" "Use a shorter spike id."
     [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
     mkdir -p .bond/spikes
     question=$*
@@ -112,6 +153,8 @@ case $role in
     ;;
   *) usage ;;
 esac
+
+fits "$name" "Use a shorter task id or review name."
 
 search=$(bond-search "$cwd")
 message="$message${search:+ $search}"
