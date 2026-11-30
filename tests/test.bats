@@ -61,3 +61,19 @@ EOF2
   wait %2
   grep -qx ran "$OUT"
 }
+
+@test "a run gets its own state and data dirs, removed after" {
+  integrated
+  cd .bond/wt/login
+  export XDG_STATE_HOME=$BATS_TEST_TMPDIR/real-state
+
+  # shellcheck disable=SC2016 # expanded by the run's shell
+  run bond-test --run "$OUT" "$SLOTS" 1 'echo "state=$XDG_STATE_HOME"; echo "data=$XDG_DATA_HOME"; touch "$XDG_STATE_HOME/x"'
+  [ "$status" -eq 0 ]
+  state=$(sed -n 's/^state=//p' "$OUT")
+  data=$(sed -n 's/^data=//p' "$OUT")
+  [[ $state == */bond-test.*/state ]]
+  [[ $data == */bond-test.*/data ]]
+  [ ! -e "$state" ]
+  [ ! -e "$BATS_TEST_TMPDIR/real-state" ]
+}

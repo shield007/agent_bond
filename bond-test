@@ -3,10 +3,11 @@
 #   bond-test <task> [command]       command: default the test_command setting
 # Starts in its own hc terminal and returns; you are told when it exits. At most test_runs run
 # at once per repo, the rest wait their turn. Writes .bond/reviews/<task>-tests.txt:
-# "commit <sha>", the output, then "exit <code>".
+# "commit <sha>", the output, then "exit <code>". Each run has its own empty XDG_STATE_HOME and
+# XDG_DATA_HOME, so tests cannot write over the user's real app state there.
 set -eu
 
-usage() { sed -n '2,6p' "$0" | cut -c3- >&2; exit 2; }
+usage() { sed -n '2,7p' "$0" | cut -c3- >&2; exit 2; }
 
 if [ "${1:-}" = --run ]; then
   out=$2 slots=$3 runs=$4 command=$5
@@ -28,12 +29,17 @@ if [ "${1:-}" = --run ]; then
     done
     [ -n "$slot" ] || { hc label "$HC_TERMINAL_ID" doing="Waiting for a test slot" >/dev/null 2>&1 || true; sleep 5; }
   done
-  trap 'rm -rf "$slot" "$out.part" "$out.code"' EXIT
+  # A test that falls back to the user's real state or data dir would write over a running app's
+  # files, so each run gets its own. Set after the shell's startup files, so they cannot undo it.
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/bond-test.XXXXXX")
+  mkdir "$scratch/state" "$scratch/data"
+  trap 'rm -rf "$slot" "$out.part" "$out.code" "$scratch"' EXIT
   hc label "$HC_TERMINAL_ID" doing="Running the tests" >/dev/null 2>&1 || true
 
   # Written aside and moved in whole, so a reviewer never reads half a run under a current commit.
   echo "commit $(git rev-parse HEAD)" >"$out.part"
-  { rc=0; bash -ic "$command" 2>&1 || rc=$?; echo "$rc" >"$out.code"; } | tee -a "$out.part"
+  isolate="export XDG_STATE_HOME='$scratch/state' XDG_DATA_HOME='$scratch/data';"
+  { rc=0; bash -ic "$isolate $command" 2>&1 || rc=$?; echo "$rc" >"$out.code"; } | tee -a "$out.part"
   code=$(cat "$out.code")
   echo "exit $code" >>"$out.part"
   mv "$out.part" "$out"

@@ -132,6 +132,9 @@ model = qwen3:14b
 - `test_runs`: how many task test suites run at once, per repo. The lead runs them with
   `bond-test`, which queues the rest. Suites side by side compete for CPU, ports and databases,
   which makes timing-sensitive tests fail; raise it for suites that keep to themselves.
+  Each run gets its own empty `XDG_STATE_HOME` and `XDG_DATA_HOME`, so a test that falls back
+  to the default dirs cannot write over a running app's real state. `HOME`, config and caches
+  are left alone, which toolchains need; tests that write there must isolate themselves.
 - `test_command`: the command `bond-test` runs in a task's integrated worktree when the lead
   gives none. Empty by default: the lead works it out from the repo.
 - `search`: `none`, or `grepai` to give every agent code search by meaning. See
