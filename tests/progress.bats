@@ -2,8 +2,9 @@
 
 load helper
 
-idle() {
-  terminal "$1" '{"status":{"state":"idle"}}'
+# status <name> <state>: the one terminal hc lists
+status() {
+  echo "{\"terminals\":[{\"name\":\"$1\",\"status\":\"$2\"}]}" >"$HC_STATE/ls.json"
 }
 
 # approve [task...]: approve the round on a feature branch, by default with every spec. Files
@@ -43,6 +44,7 @@ approve() {
   spec login
   approve
   branch_with_commit bond/login-code
+  status login-code working
 
   run bond-progress
   [ "${lines[1]}" = "task login 0 0 0 0 2 0" ]
@@ -51,7 +53,7 @@ approve() {
   run bond-progress
   [ "${lines[0]}" = "plan 1" ]
 
-  idle login-code
+  status login-code idle
   run bond-progress
   [ "${lines[0]}" = "plan 1" ]
   [ "${lines[1]}" = "task login 1 0 0 0 2 0" ]
@@ -88,7 +90,7 @@ approve() {
   branch_with_commit bond/login-code
 
   run bond-progress
-  [ "${lines[1]}" = "task login 0 0 0 1 3 0" ]
+  [ "${lines[1]}" = "task login 1 0 0 1 3 0" ]
 }
 
 @test "the next round's specs are a new plan, and the last approval is the round" {
@@ -106,7 +108,7 @@ approve() {
   branch_with_commit bond/signup-code
   run bond-progress
   [ "${lines[0]}" = "plan 1" ]
-  [ "${lines[1]}" = "task signup 0 0 0 0 2 0" ]
+  [ "${lines[1]}" = "task signup 1 0 0 0 2 0" ]
   [ "${#lines[@]}" -eq 3 ]
 }
 

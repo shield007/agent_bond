@@ -84,7 +84,8 @@ export default class Bond extends View {
       for (const lead of this.leads()) {
         try {
           // A login shell, so the scripts in ~/.local/bin are found.
-          const r = await exec("bash", ["-lc", "bond-progress"], { cwd: lead.cwd, on: machineOf(lead.address) });
+          const r = await exec("bash", ["-lc", "bond-progress"],
+            { cwd: lead.cwd, on: machineOf(lead.address), timeout: 60000 });
           const rows = r.stdout.trim().split("\n").map((line) => line.split(" "));
 
           this.progress[lead.address] = {
@@ -98,7 +99,8 @@ export default class Bond extends View {
               .map(([, id, started, done]) => ({ id, started: started === "1", done: done === "1" }))[0],
           };
         } catch (e) {
-          this.progress[lead.address] = { error: String(e), tasks: [] };
+          // The last good state stays on show, so one slow run does not blank the checklist.
+          this.progress[lead.address] = { tasks: [], ...this.progress[lead.address], error: String(e) };
         }
       }
 
