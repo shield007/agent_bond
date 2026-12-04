@@ -18,3 +18,11 @@ rm lead-repo" ]
 
   [ ! -e "$HC_STATE/calls.log" ]
 }
+
+@test "specs from before rounds were recorded are not shown as a plan" {
+  spec old
+
+  bond "build it"
+
+  [ "$(bond-progress)" = "plan 0" ]
+}

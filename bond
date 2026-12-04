@@ -10,6 +10,9 @@ grep -qx /.bond/ "$exclude" 2>/dev/null || { mkdir -p "${exclude%/*}"; echo /.bo
 [ -z "$(git ls-files .bond)" ] ||
   echo "bond: .bond/ is tracked on this branch. Untrack it: git rm -r -q --cached .bond && git commit" >&2
 
+# Specs from before rounds were recorded are history, not a plan awaiting approval.
+[ ! -d .bond/specs ] || [ -f .bond/rounds ] || touch .bond/rounds
+
 space=$(hc get "${HC_TERMINAL_ID:-}" --json 2>/dev/null | jq -r '.labels["herdr.space"] // empty')
 name="lead-$(basename "$PWD" | tr -c 'a-z0-9\n' '-' | cut -c1-27)"
 search=$(bond-search .)
