@@ -2,7 +2,7 @@
 # Start a lead in the current repo, shown in the current Herdr space.
 set -eu
 
-[ $# -ge 1 ] || { echo "usage: bond \"what to build\"" >&2; exit 2; }
+case ${1:--h} in -*) echo "usage: bond \"what to build\"" >&2; exit 2 ;; esac
 
 # The plan, specs and reviews live in .bond/ and never reach a merge request.
 exclude=$(git rev-parse --git-common-dir)/info/exclude
@@ -21,7 +21,7 @@ task="$*${search:+
 $search Workers get the same in their own worktrees.}"
 
 # A lead whose agent has exited leaves its shell holding the name.
-hc get "$name" --json 2>/dev/null | jq -e '.state == "live" and .pid == .foreground.pid' >/dev/null &&
+hc get "$name" --json 2>/dev/null | jq -e '.state == "live" and (.foreground.name | test("^(ba|da|z|fi)?sh$"))' >/dev/null &&
   { hc kill "$name" >/dev/null; hc rm "$name" >/dev/null; }
 
 launch=$(hc run --bg --no-parent --name "$name" --label role=lead \

@@ -1,7 +1,7 @@
 load helper
 
 @test "a lead whose agent has exited is replaced" {
-  terminal lead-repo '{"state":"live","pid":9,"foreground":{"pid":9}}'
+  terminal lead-repo '{"state":"live","pid":9,"foreground":{"pid":9,"name":"bash"}}'
 
   run bond "build it"
 
@@ -12,7 +12,7 @@ rm lead-repo" ]
 }
 
 @test "a working lead is left alone" {
-  terminal lead-repo '{"state":"live","pid":9,"foreground":{"pid":42}}'
+  terminal lead-repo '{"state":"live","pid":9,"foreground":{"pid":9,"name":"claude"}}'
 
   run bond "build it"
 
@@ -25,4 +25,11 @@ rm lead-repo" ]
   bond "build it"
 
   [ "$(bond-progress)" = "plan 0" ]
+}
+
+@test "an option is not taken as a task" {
+  run bond --help
+
+  [ "$status" -eq 2 ]
+  [ ! -e "$HC_STATE/run.log" ]
 }
