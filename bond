@@ -17,6 +17,10 @@ task="$*${search:+
 
 $search Workers get the same in their own worktrees.}"
 
+# A lead whose agent has exited leaves its shell holding the name.
+hc get "$name" --json 2>/dev/null | jq -e '.state == "live" and .pid == .foreground.pid' >/dev/null &&
+  { hc kill "$name" >/dev/null; hc rm "$name" >/dev/null; }
+
 launch=$(hc run --bg --no-parent --name "$name" --label role=lead \
   ${space:+--label "herdr.space=$space"} --json lead "$task")
 echo "$launch"
