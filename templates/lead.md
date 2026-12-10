@@ -51,6 +51,12 @@ Then, in the repo root (`git init` and make a first commit if needed), write:
   the fakes and clocks it takes, the timings and limits a test will wait on), so neither side
   guesses and the other has to match.
 
+  Its first line is `Kind: feature`, `Kind: fix` or `Kind: refactor`; the config can give each
+  kind its own agents, so a small job need not go to the largest model. `fix`: a bug whose cause
+  is known, with a test that fails because of it. `refactor`: a mechanical change, such as a
+  rename or a move, that keeps behaviour and that the typecheck and existing tests prove.
+  Anything needing judgement about new behaviour is `feature`; when unsure, `feature`.
+
 `.bond/` never goes into git: `bond` lists it in `.git/info/exclude`, so it stays out of every
 commit and merge request. Never commit, stage or remove it. Workers read their spec from the
 repo root by absolute path.

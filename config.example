@@ -57,6 +57,15 @@ agent = claudecode
 model = opus
 effort = default
 
+# A section per role and task kind (feature, fix or refactor, from the spec's Kind: line) gives
+# those workers their own agent. It is the whole definition: keys it leaves out are not taken
+# from the role's section. For example, mechanical refactors on a local model:
+# [agent:coder:refactor]
+# agent = pi
+# provider = ollama
+# model = inkling-2-mini:26b-a5b-nvfp4
+# effort = low
+
 # Researchers answer open questions for the plan, before it is approved: they read, run and
 # prototype in a throwaway worktree, and the lead folds their findings into the specs.
 [agent:researcher]

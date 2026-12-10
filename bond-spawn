@@ -91,6 +91,21 @@ lens=
 kind=task
 question=
 
+# A task's kind picks its workers' agents: [agent:<role>:<kind>] in the config, if present.
+task_kind=
+case $role in
+  coder | tester | reviewer)
+    task_kind=$(sed -n 's/^[Kk]ind:[[:space:]]*\([a-z-]*\).*/\1/p' ".bond/specs/$task.md" 2>/dev/null | head -1)
+    case ${task_kind:=feature} in
+      feature | fix | refactor) ;;
+      *)
+        echo "bond-spawn: .bond/specs/$task.md has Kind: $task_kind. Use feature, fix or refactor." >&2
+        exit 1
+        ;;
+    esac
+    ;;
+esac
+
 case $role in
   coder | tester)
     suffix=$([ "$role" = coder ] && echo code || echo test)
@@ -174,6 +189,7 @@ space=$(hc get "$lead" --json | jq -r '.labels["herdr.space"] // empty')
 # doing is what the panel shows until the agent says what it is doing itself.
 hc run --bg --json --name "$name" --cwd "$cwd" --label "role=$role" --label "$kind=$task" \
   --label "doing=$doing" ${question:+--label "question=$question"} ${lens:+--label "$lens"} \
+  ${task_kind:+--label "kind=$task_kind"} \
   ${space:+--label "herdr.space=$space"} "$role" "$message"
 
 [ -z "$space" ] || bond-tab "$name" "$tab" >/dev/null || true
