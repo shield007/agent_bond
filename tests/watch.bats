@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 
 load helper
+bats_require_minimum_version 1.5.0
 
 # A refactor task whose coder runs on its kind's own agent.
 refactor_task() {
