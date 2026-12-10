@@ -40,6 +40,7 @@ if [ "${1:-}" = --watch ]; then
     fi
   done
 
+  bond-stats log timeout "$2" "name=$name" >/dev/null 2>&1 || true
   hc kill "$name" >/dev/null 2>&1 || true
   env -u HC_TERMINAL_ID hc wait "$name" --timeout 10 >/dev/null 2>&1 || true
   hc rm "$name" >/dev/null 2>&1 || true
@@ -229,6 +230,12 @@ hc run --bg --json --name "$name" --cwd "$cwd" --label "role=$role" --label "$ki
   ${space:+--label "herdr.space=$space"} "$role" "$message"
 
 [ -z "$space" ] || bond-tab "$name" "$tab" >/dev/null || true
+
+if [ -n "${task:-}" ]; then
+  uses=$(bond-config uses "$role" "$([ -n "${BOND_FALLBACK:-}" ] || echo "$task_kind")" || true)
+  bond-stats log spawn "$task" "role=$role" "name=$name" "agent=${uses% *}" "model=${uses#* }" \
+    "fallback=$([ -n "${BOND_FALLBACK:-}" ] && echo 1 || echo 0)" >/dev/null 2>&1 || true
+fi
 
 if [ -n "$task_kind" ] && [ -z "${BOND_FALLBACK:-}" ]; then
   limit=$(bond-config limit "$role" "$task_kind")

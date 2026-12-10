@@ -31,7 +31,7 @@ From this repo:
 ```sh
 mkdir -p ~/.config/herdr-core ~/.config/agent_bond ~/.local/bin
 ln -s "$PWD/templates" ~/.config/herdr-core/templates
-ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-approve" "$PWD/bond-spawn" "$PWD/bond-test" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" "$PWD/bond-search" ~/.local/bin/
+ln -s "$PWD/bond" "$PWD/bond-tab" "$PWD/bond-board" "$PWD/bond-approve" "$PWD/bond-spawn" "$PWD/bond-test" "$PWD/bond-progress" "$PWD/bond-pause" "$PWD/bond-config" "$PWD/bond-tokens" "$PWD/bond-search" "$PWD/bond-stats" ~/.local/bin/
 cp config.example ~/.config/agent_bond/config
 ```
 
@@ -91,6 +91,7 @@ To pick up changed templates, stop the lead (`hc kill lead-<repo>; hc rm lead-<r
 | `bond "<what to build>"` | you | starts a lead for the repo you are in |
 | `bond-board` | you | prints the checklist, the agents, the tokens used and the review verdicts |
 | `bond-tokens [task...]` | you and the panel | prints the tokens used per live agent, task and open spike |
+| `bond-stats` | you | how finished tasks went, by kind and coder agent: see [Task stats](#task-stats) |
 | `bond-pause pause\|resume [task]` | you | stops or restarts the team, or one task |
 | `bond-config <key>`, `bond-config <role> <key>`, `bond-config command <role>` | you | prints a setting, or a role's launch command, as it currently applies |
 | `bond-approve`, `bond-spawn`, `bond-test`, `bond-tab`, `bond-progress`, `bond-search` | the lead and the panel | record the approved round, start a worker, run a task's tests, name its tab, compute the checklist, ready code search |
@@ -173,6 +174,25 @@ Claude Code agents run in `auto` permission mode with a short allow-list per rol
 
 To let Claude Code workers run your tools without prompts, allow them in the target repo's
 `.claude/settings.json`, for example `{ "permissions": { "allow": ["Bash(npm:*)"] } }`.
+
+## Task stats
+
+`bond-stats` shows which agents suit which kinds of task, from every task finished in any repo:
+
+```text
+kind      coder               tasks  minutes  test-runs  one-run  restarts  claude-k  local-k
+feature   claudecode/sonnet   1      20       2          0%       0         50        0
+fix       pi/inkling          3      6        1.7        67%      1         10        8
+```
+
+Per kind and the agent its coder started on: the median minutes from the first worker to
+`bond-stats finish`; the mean test runs (the lead reruns the tests after every fix, so a task
+that passed its tests and reviews at once has one); the share with one run; the time-limit
+restarts; and the mean thousands of input and output tokens on Claude and on local agents.
+
+`bond-spawn`, `bond-test` and the time-limit watcher log as they go, and the lead runs
+`bond-stats finish <task>` before it merges a task. The log is
+`~/.local/state/agent_bond/tasks.jsonl`, one JSON object a line, for your own queries.
 
 ## Local models with pi
 
