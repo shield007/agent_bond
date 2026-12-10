@@ -1,35 +1,85 @@
 #!/bin/sh
-# Ready code search for an agent about to start in <dir>, when the config has search = grepai:
+# Ready code search for an agent about to start in <dir>:
 #   bond-search <dir>
-# Prints the line to add to the agent's first message, or nothing when search is off or the repo
-# has no grepai index (run `grepai init` in the repo root once).
+# Prints the line to add to the agent's first message, or nothing when search is off or not ready.
+# search = grepai uses the repo's index (run `grepai init` in the repo root once); search = auto
+# turns grepai on by itself for repos of at least search_min_files tracked files, building the
+# index in the background the first time, and stays off where grepai or its embedder is missing.
 set -eu
 
-[ "$(bond-config search)" = grepai ] || exit 0
-command -v grepai >/dev/null || { echo "bond-search: search = grepai, but grepai is not installed" >&2; exit 0; }
+mode=$(bond-config search)
+case $mode in grepai | auto) ;; *) exit 0 ;; esac
+
+if ! command -v grepai >/dev/null; then
+  [ "$mode" = auto ] || echo "bond-search: search = grepai, but grepai is not installed" >&2
+  exit 0
+fi
 
 dir=$(cd "$1" && pwd -P)
 common=$(readlink -f "$(git -C "$dir" rev-parse --git-common-dir)")
 root=$(dirname "$common")
+index=$root/.grepai
+building=$index/bond-building
 
-[ -f "$root/.grepai/config.yaml" ] || {
-  echo "bond-search: search = grepai, but $root has no index. Run 'grepai init' there once." >&2
+if [ "$mode" = auto ] && [ "$(git -C "$root" ls-files | wc -l)" -lt "$(bond-config search_min_files)" ]; then
   exit 0
-}
+fi
 
 # grepai init would add .grepai/ to the worktree's .gitignore, where an agent could commit it.
 mkdir -p "$common/info"
 grep -qx '.grepai/' "$common/info/exclude" 2>/dev/null || echo '.grepai/' >> "$common/info/exclude"
+
+# A build bond started and is still running, so the index is partial.
+pid=$(cat "$building" 2>/dev/null || true)
+[ -z "$pid" ] || kill -0 "$pid" 2>/dev/null || { rm -f "$building"; pid=; }
+[ -z "$pid" ] || exit 0
+
+if [ ! -f "$index/config.yaml" ]; then
+  if [ "$mode" = grepai ]; then
+    echo "bond-search: search = grepai, but $root has no index. Run 'grepai init' there once." >&2
+    exit 0
+  fi
+  # grepai's default embedder is nomic-embed-text in Ollama; without it every index would fail.
+  curl -sf "${OLLAMA_HOST:-http://localhost:11434}/api/tags" 2>/dev/null | grep -q nomic-embed-text || exit 0
+
+  # Kept aside so grepai init cannot change a file the user tracks.
+  saved=
+  [ ! -f "$root/.gitignore" ] || { saved=$(mktemp); cp "$root/.gitignore" "$saved"; }
+  (cd "$root" && grepai init --yes >/dev/null 2>&1) || { rm -rf "$index"; [ -z "$saved" ] || mv "$saved" "$root/.gitignore"; exit 0; }
+  [ -z "$saved" ] || mv "$saved" "$root/.gitignore"
+
+  # The first build of a large repo takes minutes; agents are told about search once it is done.
+  (
+    cd "$root"
+    if grepai index >/dev/null 2>&1; then
+      rm -f "$building"
+      grepai watch --background >/dev/null 2>&1 || true
+    else
+      rm -rf "$index"
+    fi
+  ) </dev/null >/dev/null 2>&1 &
+  echo $! >"$building"
+  exit 0
+fi
 
 if [ "$dir" = "$root" ]; then
   # The lead's checkout changes as tasks merge: keep it watched.
   cd "$root"
   grepai watch --status 2>/dev/null | grep -q '^Status: running' || grepai watch --background >/dev/null 2>&1 || true
 else
-  # A worker's worktree is indexed once as it starts; the agent knows what it changes itself.
+  # A worker's worktree starts from a copy of the root's index, so indexing only redoes the files
+  # that differ: seconds, where a fresh index of a large repo takes many minutes. Copy-on-write
+  # where the file system has it, so the copy takes no space. A copy caught mid-write is rebuilt.
   mkdir -p "$dir/.grepai"
-  [ -f "$dir/.grepai/config.yaml" ] || cp "$root/.grepai/config.yaml" "$dir/.grepai/"
-  (cd "$dir" && nohup grepai index >/dev/null 2>&1 &)
+  if [ ! -f "$dir/.grepai/config.yaml" ]; then
+    for f in config.yaml index-meta.json index.gob symbols.gob; do
+      [ -f "$index/$f" ] || continue
+      cp -c "$index/$f" "$dir/.grepai/" 2>/dev/null || cp --reflink=auto "$index/$f" "$dir/.grepai/" 2>/dev/null ||
+        cp "$index/$f" "$dir/.grepai/"
+    done
+  fi
+  (cd "$dir" && nohup sh -c 'grepai index || { rm -f .grepai/index.gob .grepai/symbols.gob; grepai index; }' \
+    >/dev/null 2>&1 &)
 fi
 
 echo "Code search: grepai indexes this checkout by meaning. To find code, try" \

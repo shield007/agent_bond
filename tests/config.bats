@@ -5,7 +5,8 @@ load helper
 @test "defaults apply with no config file" {
   [ "$(bond-config max_agents)" = 8 ]
   [ "$(bond-config reviews)" = "spec code" ]
-  [ "$(bond-config search)" = none ]
+  [ "$(bond-config search)" = auto ]
+  [ "$(bond-config search_min_files)" = 1000 ]
   [ "$(bond-config lead model)" = opus ]
   [ "$(bond-config researcher model)" = sonnet ]
   [ "$(bond-config polisher model)" = sonnet ]
@@ -64,7 +65,6 @@ EOF
   run bond-config command reviewer
   [[ $output == "claude --model opus --effort high --permission-mode auto --allowedTools "* ]]
   [[ $output == *'"Bash(git diff:*)"'* ]]
-  [[ $output != *grepai* ]]
 }
 
 @test "default leaves model and effort to the agent program" {

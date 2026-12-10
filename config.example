@@ -20,9 +20,12 @@ test_runs = 1
 # What the lead's test runs execute in a task's worktree, when it gives no command of its own.
 # test_command = make test
 
-# Code search by meaning for every agent: none or grepai. grepai needs Ollama running and
-# `grepai init` once in the repo root; bond indexes each worker's worktree as it starts.
-search = none
+# Code search by meaning for every agent: auto, grepai or none. auto turns grepai on for repos
+# of at least search_min_files tracked files, where it cuts the tokens agents read, and builds
+# the index the first time; it stays off without grepai or Ollama's nomic-embed-text. grepai
+# uses an index you made with `grepai init` in the repo root, whatever the repo's size.
+search = auto
+search_min_files = 1000
 
 # One section per role: lead, coder, tester, reviewer, researcher, polisher. Leave a key out to
 # keep its default.

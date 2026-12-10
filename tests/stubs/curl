@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for curl asking Ollama for its models: answers with $GREPAI_STATE/ollama-tags, or
+# fails as if Ollama were not running.
+cat "$GREPAI_STATE/ollama-tags" 2>/dev/null

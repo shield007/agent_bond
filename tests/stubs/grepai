@@ -1,11 +1,23 @@
 #!/bin/sh
-# Stands in for grepai. Logs each call to $GREPAI_STATE/calls.log; the watcher counts as running
-# once started.
-printf '%s\n' "$*" >>"$GREPAI_STATE/calls.log"
+# Stands in for grepai. Logs each call, with the directory it ran in, to $GREPAI_STATE/calls.log.
+# The watcher counts as running once started. init writes a config and, like grepai, adds
+# .grepai/ to .gitignore. index writes index.gob; it fails when $GREPAI_STATE/fail-index exists
+# and waits while $GREPAI_STATE/hold-index exists.
+printf '%s\n' "$* in $PWD" >>"$GREPAI_STATE/calls.log"
 
 case $* in
   "watch --status")
     if [ -f "$GREPAI_STATE/watching" ]; then echo "Status: running"; else echo "Status: not running"; fi
     ;;
   "watch --background") touch "$GREPAI_STATE/watching" ;;
+  "init --yes")
+    mkdir -p .grepai
+    echo "version: 1" >.grepai/config.yaml
+    [ ! -f .gitignore ] || echo ".grepai/" >>.gitignore
+    ;;
+  index)
+    while [ -f "$GREPAI_STATE/hold-index" ]; do sleep 0.1; done
+    [ ! -f "$GREPAI_STATE/fail-index" ] || exit 1
+    [ -f .grepai/index.gob ] || echo "built in $PWD" >.grepai/index.gob
+    ;;
 esac

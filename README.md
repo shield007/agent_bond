@@ -137,8 +137,9 @@ model = qwen3:14b
   are left alone, which toolchains need; tests that write there must isolate themselves.
 - `test_command`: the command `bond-test` runs in a task's integrated worktree when the lead
   gives none. Empty by default: the lead works it out from the repo.
-- `search`: `none`, or `grepai` to give every agent code search by meaning. See
-  [Code search with grepai](#code-search-with-grepai).
+- `search`: code search by meaning for every agent. `auto` (the default) turns it on for repos
+  of at least `search_min_files` tracked files (default 1000); `grepai` always; `none` never.
+  See [Code search with grepai](#code-search-with-grepai).
 - `[agent:<role>]` for `lead`, `coder`, `tester`, `reviewer`, `researcher` and `polisher`. Leave
   out a section or a key to keep its default (`claudecode`, with `opus` for lead and reviewer and
   `sonnet` for coder, tester, researcher and polisher: the stronger model where judgement decides the
@@ -223,16 +224,21 @@ models; raise the server's context as far as your memory allows.
 ## Code search with grepai
 
 [grepai](https://github.com/yoanbernabeu/grepai) finds code by what it does rather than by
-name, and traces who calls what. It is off by default. To turn it on for a repo:
+name, and traces who calls what. In a large repo it cuts the tokens agents read by about a third
+for the same answers; in a small one grep finds the code as fast and grepai only adds steps.
 
-1. Install grepai and have Ollama running with `nomic-embed-text` (`ollama pull nomic-embed-text`).
-2. In the repo root, run `grepai init --yes`. It adds `.grepai/` to `.gitignore`; commit that,
-   or revert it, since bond also adds `.grepai/` to the repo's `.git/info/exclude`.
-3. Set `search = grepai` in `.bond/config`, or in the global file for every repo.
+It needs grepai installed and Ollama running with `nomic-embed-text` (`ollama pull
+nomic-embed-text`). Without them bond works as usual with no code search.
 
-Then `bond` keeps a grepai watcher on the repo root for the lead, `bond-spawn` indexes each
-worker's worktree once in the background as it starts, and each agent's first message says how
-to search. Claude Code agents are allowed `grepai` commands. A tester's index holds only its own
+With the default `search = auto`, a repo of at least `search_min_files` tracked files gets an
+index on its first lead or worker: bond runs `grepai init` in the repo root (leaving `.gitignore`
+as it was) and builds the index in the background, which takes minutes for a large repo, once.
+Agents are told about search once the index is complete. `search = grepai` instead uses an index
+you made with `grepai init --yes` in the repo root, for a repo of any size.
+
+Then `bond` keeps a grepai watcher on the repo root for the lead, `bond-spawn` gives each
+worker's worktree a copy of the root's index and updates it for the files that differ, in
+seconds, and each agent's first message says how to search. Claude Code agents are allowed `grepai` commands. A tester's index holds only its own
 worktree, so search cannot show it the implementation. If grepai is missing or the repo has no
 index, agents start as usual and `bond-search` says why.
 
