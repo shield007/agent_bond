@@ -155,7 +155,10 @@ model = qwen3:14b
   `refactor` (none means `feature`), and `bond-spawn` labels the task's workers with it. A kind
   section is the whole definition of that worker: give it `agent` and what that agent needs,
   since keys it leaves out are not taken from the role's section. Without one, the role's
-  section applies. Small, checkable jobs suit a local model: in a trial, a 26B model on a Mac
+  section applies. A worker started from a kind section may work for its `time_limit` minutes
+  (default 10; `none` for no limit). Still working then, it is stopped and its task restarted,
+  in the same worktree with its partial work, on the role's own agent, and the lead is told.
+  Small, checkable jobs suit a local model: in a trial, a 26B model on a Mac
   fixed three real bugs that had failing tests and did an exact 59-place rename, each in a few
   minutes, while new features and reviews still needed Claude.
 

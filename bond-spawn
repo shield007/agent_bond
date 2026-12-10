@@ -5,7 +5,9 @@
 #                                                   several, one quoted word, start together
 #   bond-spawn researcher <spike> <question>       while planning; findings in .bond/spikes/
 #   bond-spawn polisher                             once every task is merged; fixes the round's nits
-# Makes the worktree, labels the terminal, names its tab, and refuses past max_agents.
+# Makes the worktree, labels the terminal, names its tab, and refuses past max_agents. A worker
+# started from an [agent:<role>:<kind>] section is watched: still working at the section's
+# time_limit, it is stopped and its task restarted on the role's own agent, and the lead is told.
 set -euf
 
 usage() { sed -n '2,7p' "$0" | cut -c3- >&2; exit 2; }
@@ -18,6 +20,38 @@ fits() {
     exit 1
   }
 }
+
+if [ "${1:-}" = --watch ]; then
+  # --watch <seconds> <worker> <lead> <the worker's bond-spawn arguments...>
+  seconds=$2 name=$3 lead=$4
+  shift 4
+  deadline=$(($(date +%s) + seconds))
+  while :; do
+    left=$((deadline - $(date +%s)))
+    [ "$left" -gt 0 ] || break
+    [ "$left" -le 180 ] || left=180
+    # Without the lead's id, so this wait never takes a message meant for the lead.
+    r=$(env -u HC_TERMINAL_ID hc wait "$name" --timeout "$left" --json 2>/dev/null) || exit 0
+    if [ "$(echo "$r" | jq -r .ended)" = true ]; then
+      # Finished, blocked, failed or exited. Turn 0 is the idle before its task arrives.
+      [ "$(echo "$r" | jq -r .reason)" != exit ] || exit 0
+      [ "$(echo "$r" | jq -r '.turn // 0')" -lt 1 ] || exit 0
+      sleep 1
+    fi
+  done
+
+  hc kill "$name" >/dev/null 2>&1 || true
+  env -u HC_TERMINAL_ID hc wait "$name" --timeout 10 >/dev/null 2>&1 || true
+  hc rm "$name" >/dev/null 2>&1 || true
+  why="A worker on another agent ran out of time on this task; its partial work is in this worktree. Keep what is right and finish the task."
+  said="bond: $name was still working at its $((seconds / 60))-minute time_limit, so bond stopped it"
+  if err=$(HC_TERMINAL_ID=$lead BOND_FALLBACK=$why "$0" "$@" 2>&1 >/dev/null); then
+    hc send "$lead" "$said and restarted the task on the $1's own agent, in the same worktree." >/dev/null
+  else
+    hc send "$lead" "$said, but could not restart it: $err Start it again with bond-spawn." >/dev/null
+  fi
+  exit 0
+fi
 
 [ $# -ge 1 ] || usage
 role=$1
@@ -88,6 +122,7 @@ fi
 }
 
 lens=
+review=
 kind=task
 question=
 
@@ -180,6 +215,7 @@ case $role in
 esac
 
 fits "$name" "Use a shorter task id or review name."
+message="$message${BOND_FALLBACK:+ $BOND_FALLBACK}"
 
 search=$(bond-search "$cwd")
 message="$message${search:+ $search}"
@@ -189,7 +225,13 @@ space=$(hc get "$lead" --json | jq -r '.labels["herdr.space"] // empty')
 # doing is what the panel shows until the agent says what it is doing itself.
 hc run --bg --json --name "$name" --cwd "$cwd" --label "role=$role" --label "$kind=$task" \
   --label "doing=$doing" ${question:+--label "question=$question"} ${lens:+--label "$lens"} \
-  ${task_kind:+--label "kind=$task_kind"} \
+  ${task_kind:+--label "kind=$task_kind"} ${BOND_FALLBACK:+--label fallback=role} \
   ${space:+--label "herdr.space=$space"} "$role" "$message"
 
 [ -z "$space" ] || bond-tab "$name" "$tab" >/dev/null || true
+
+if [ -n "$task_kind" ] && [ -z "${BOND_FALLBACK:-}" ]; then
+  limit=$(bond-config limit "$role" "$task_kind")
+  [ -z "$limit" ] || nohup "$0" --watch $((limit * 60)) "$name" "$lead" "$role" "$task" ${review:+"$review"} "$@" \
+    </dev/null >/dev/null 2>&1 &
+fi

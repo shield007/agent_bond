@@ -3,7 +3,8 @@
 #   ls.json          hc ls --json
 #   <terminal>.json  hc get <terminal> --json
 #   run.log          the arguments of each hc run
-#   calls.log        every other command
+#   wait.json        what hc wait answers; without it, a wait times out after 0.2 s
+#   calls.log        every other command, and each wait
 case $1 in
   ls) cat "$HC_STATE/ls.json" 2>/dev/null || echo '{"terminals":[]}' ;;
   get) cat "$HC_STATE/$2.json" 2>/dev/null || echo '{}' ;;
@@ -11,6 +12,10 @@ case $1 in
     shift
     printf '%s\n' "$*" >>"$HC_STATE/run.log"
     echo '{"first_message":{"sent":true}}'
+    ;;
+  wait)
+    printf '%s\n' "$*" >>"$HC_STATE/calls.log"
+    cat "$HC_STATE/wait.json" 2>/dev/null || { sleep 0.2; echo '{"ended":false,"reason":"timeout","turn":0}'; }
     ;;
   *) printf '%s\n' "$*" >>"$HC_STATE/calls.log" ;;
 esac

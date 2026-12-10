@@ -16,7 +16,7 @@ if ! command -v grepai >/dev/null; then
 fi
 
 dir=$(cd "$1" && pwd -P)
-common=$(readlink -f "$(git -C "$dir" rev-parse --git-common-dir)")
+common=$(readlink -f "$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)")
 root=$(dirname "$common")
 index=$root/.grepai
 building=$index/bond-building

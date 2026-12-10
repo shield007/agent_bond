@@ -6,6 +6,7 @@
 #                                  reviewer, researcher, polisher
 #   bond-config command <role> [kind]  the command that starts that role's agent for a task of
 #                                  that kind; default: the kind label of this terminal
+#   bond-config limit <role> <kind>  minutes a worker on that kind's own agent may work, if any
 # Each key is read from .bond/config of the repo you are in, then ~/.config/agent_bond/config,
 # then the defaults below. "default" leaves a choice to the agent program.
 set -eu
@@ -48,7 +49,7 @@ agent = claudecode
 model = sonnet
 effort = default'
 
-[ $# -ge 1 ] || { sed -n '2,8p' "$0" | cut -c3- >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,9p' "$0" | cut -c3- >&2; exit 2; }
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null)" 2>/dev/null || true)
 
@@ -113,9 +114,20 @@ command_for() {
 case $1 in
   command)
     kind=${3:-}
+    # A worker restarted after its kind's time limit runs on the role's agent.
     [ $# -ge 3 ] || [ -z "${HC_TERMINAL_ID:-}" ] ||
-      kind=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.labels.kind // empty' || true)
+      kind=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null |
+        jq -r 'if .labels.fallback then empty else .labels.kind // empty end' || true)
     command_for "$2" "$kind"
+    ;;
+  limit)
+    has_section "agent:$2:$3" || exit 0
+    v=$(setting "agent:$2:$3" time_limit)
+    case ${v:=10} in
+      none) ;;
+      *[!0-9]* | 0) echo "bond-config: time_limit in [agent:$2:$3] must be minutes or none, not '$v'" >&2; exit 1 ;;
+      *) echo "$v" ;;
+    esac
     ;;
   lead | coder | tester | reviewer | researcher | polisher) setting "agent:$1" "$2" ;;
   *) setting "" "$1" ;;
