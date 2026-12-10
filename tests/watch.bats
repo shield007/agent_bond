@@ -39,7 +39,7 @@ called() { grep -q "$1" "$HC_STATE/calls.log" 2>/dev/null; }
 
   bond-spawn coder login >/dev/null
   sleep 0.5
-  ! called "^wait"
+  run ! called "^wait"
 }
 
 @test "a worker that finishes in time is left alone" {
@@ -47,7 +47,7 @@ called() { grep -q "$1" "$HC_STATE/calls.log" 2>/dev/null; }
   echo '{"ended":true,"reason":"status","status":"done","turn":1}' >"$HC_STATE/wait.json"
 
   bond-spawn --watch 60 login-code lead coder login
-  ! called "^kill"
+  run ! called "^kill"
   [ ! -e "$HC_STATE/run.log" ]
 }
 

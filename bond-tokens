@@ -6,6 +6,8 @@
 # then "polish <id> ..." for the round's polish pass once started, and "spike <id> ..." for each
 # open spike, the same way.
 # <in> is input sent fresh, cache writes included; <cached> is input read back from the cache.
+#   bond-tokens --by-agent <worktree>...   "claude <in> <out> <cached>", then "pi ...", for
+#                                          every agent that ran in those worktrees of .bond/wt
 set -eu
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir)")")
@@ -45,6 +47,21 @@ session_files() {
   [ -z "$f" ] || echo "$d/$f"
 }
 
+claude_in() { for wt; do d=$(claude_dir "$root/.bond/wt/$wt"); echo "$d/*.jsonl $d/*/subagents/*.jsonl"; done; }
+pi_in() { for wt; do echo "$(pi_dir "$root/.bond/wt/$wt")/*.jsonl"; done; }
+
+# shellcheck disable=SC2046 # the globs are expanded here, on purpose
+used_in() { count $(claude_in "$@") $(pi_in "$@"); }
+
+if [ "${1:-}" = --by-agent ]; then
+  shift
+  # shellcheck disable=SC2046 # the globs are expanded here, on purpose
+  echo "claude $(count $(claude_in "$@"))"
+  # shellcheck disable=SC2046
+  echo "pi $(count $(pi_in "$@"))"
+  exit
+fi
+
 for t in $(hc ls --json | jq -r '.terminals[].address | select(contains("/") | not)'); do
   j=$(hc get "$t" --json)
 
@@ -62,17 +79,6 @@ if [ $# -eq 0 ]; then
   spikes=$(echo "$progress" | awk '$1 == "spike" { print $2 }')
   polish=$(echo "$progress" | awk '$1 == "polish" && $3 { print $2 }')
 fi
-
-# used_in <worktree>...: the session files of every agent that ran in them
-used_in() {
-  files=
-  for wt; do
-    d=$(claude_dir "$root/.bond/wt/$wt")
-    files="$files $d/*.jsonl $d/*/subagents/*.jsonl $(pi_dir "$root/.bond/wt/$wt")/*.jsonl"
-  done
-  # shellcheck disable=SC2086 # the globs are expanded here, on purpose
-  count $files
-}
 
 for task; do
   echo "task $task $(used_in "$task" "$task-code" "$task-test")"

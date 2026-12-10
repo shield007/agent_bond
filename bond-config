@@ -7,6 +7,7 @@
 #   bond-config command <role> [kind]  the command that starts that role's agent for a task of
 #                                  that kind; default: the kind label of this terminal
 #   bond-config limit <role> <kind>  minutes a worker on that kind's own agent may work, if any
+#   bond-config uses <role> [kind]  "<agent> <model>" that starts that role's agent for that kind
 # Each key is read from .bond/config of the repo you are in, then ~/.config/agent_bond/config,
 # then the defaults below. "default" leaves a choice to the agent program.
 set -eu
@@ -49,7 +50,7 @@ agent = claudecode
 model = sonnet
 effort = default'
 
-[ $# -ge 1 ] || { sed -n '2,9p' "$0" | cut -c3- >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,10p' "$0" | cut -c3- >&2; exit 2; }
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null)" 2>/dev/null || true)
 
@@ -87,13 +88,16 @@ has_section() {
 # command_for <role> [kind]. An [agent:<role>:<kind>] section is the whole definition of that
 # worker, so a Claude Code effort is never passed to pi as a thinking level; without one, the
 # role's own section applies.
+section_for() {
+  if [ -n "${2:-}" ] && has_section "agent:$1:$2"; then echo "agent:$1:$2"; else echo "agent:$1"; fi
+}
+
 command_for() {
-  section=agent:$1
-  [ -z "${2:-}" ] || ! has_section "agent:$1:$2" || section=agent:$1:$2
+  section=$(section_for "$@")
   case $(setting "$section" agent) in
     claudecode | claude)
       case $1 in
-        lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-approve:*)" "Bash(bond-spawn:*)" "Bash(bond-test:*)" "Bash(bond-config:*)"' ;;
+        lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-approve:*)" "Bash(bond-spawn:*)" "Bash(bond-test:*)" "Bash(bond-config:*)" "Bash(bond-stats finish:*)"' ;;
         reviewer) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)"' ;;
         *) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git:*)"' ;;
       esac
@@ -119,6 +123,10 @@ case $1 in
       kind=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null |
         jq -r 'if .labels.fallback then empty else .labels.kind // empty end' || true)
     command_for "$2" "$kind"
+    ;;
+  uses)
+    section=$(section_for "$2" "${3:-}")
+    echo "$(setting "$section" agent) $(chosen "$section" model || echo default)"
     ;;
   limit)
     has_section "agent:$2:$3" || exit 0

@@ -1,0 +1,74 @@
+#!/bin/sh
+# How each finished task went, across repos and rounds, to show which agent suits which kind:
+#   bond-stats                    per kind and coder agent: tasks, minutes, test runs, time-limit
+#                                 restarts, and tokens on Claude and on local agents
+#   bond-stats finish <task>        record a task as finished; the lead runs it before merging
+#   bond-stats log <event> <task> [key=value...]   kept by bond-spawn, bond-test and the watcher
+# Kept in $XDG_STATE_HOME/agent_bond/tasks.jsonl, one JSON object a line.
+set -eu
+
+log=${XDG_STATE_HOME:-$HOME/.local/state}/agent_bond/tasks.jsonl
+mkdir -p "$(dirname "$log")"
+touch "$log"
+
+here() {
+  root=$(dirname "$(readlink -f "$(git rev-parse --path-format=absolute --git-common-dir)")")
+  branch=$(git -C "$root" branch --show-current)
+}
+
+# record <event> <task> <json>
+record() {
+  jq -nc --arg e "$1" --arg t "$2" --arg r "$root" --arg b "$branch" --argjson x "$3" \
+    '{at: (now | floor), event: $e, repo: $r, branch: $b, task: $t} + $x' >>"$log"
+}
+
+case ${1:-} in
+  log)
+    [ $# -ge 3 ] || { sed -n '2,7p' "$0" | cut -c3- >&2; exit 2; }
+    event=$2 task=$3
+    shift 3
+    here
+    record "$event" "$task" "$(for kv; do printf '%s\n' "$kv"; done |
+      jq -Rn '[inputs | capture("^(?<key>[^=]+)=(?<value>.*)$")] | from_entries')"
+    ;;
+
+  finish)
+    [ $# -eq 2 ] || { sed -n '2,7p' "$0" | cut -c3- >&2; exit 2; }
+    task=$2
+    here
+    events=$(jq -c --arg r "$root" --arg b "$branch" --arg t "$task" \
+      'select(.repo == $r and .branch == $b and .task == $t and .event != "finish")' "$log")
+    echo "$events" | grep -q '"event":"spawn"' ||
+      { echo "bond-stats: no worker of $task was started on $branch" >&2; exit 1; }
+
+    kind=$(sed -n 's/^[Kk]ind:[[:space:]]*\([a-z-]*\).*/\1/p' "$root/.bond/specs/$task.md" 2>/dev/null | head -1)
+    tokens=$(cd "$root" && bond-tokens --by-agent "$task" "$task-code" "$task-test" |
+      jq -Rn '[inputs | split(" ") | {key: .[0], value: (.[1:] | map(tonumber) | {in: .[0], out: .[1], cached: .[2]})}] | from_entries')
+
+    record finish "$task" "$(echo "$events" | jq -s --arg kind "${kind:-feature}" --argjson tokens "$tokens" '{
+      kind: $kind,
+      minutes: (((now | floor) - (map(.at) | min)) / 60 | floor),
+      test_runs: map(select(.event == "test")) | length,
+      restarts: map(select(.event == "timeout")) | length,
+      workers: map(select(.event == "spawn") | {role, agent, model, fallback: (.fallback == "1")}),
+      tokens: $tokens }')"
+    ;;
+
+  "")
+    jq -s -r '
+      map(select(.event == "finish"))
+      | group_by([.kind, (.workers | map(select(.role == "coder"))[0] // {} | "\(.agent)/\(.model)")])
+      | (["kind", "coder", "tasks", "minutes", "test-runs", "one-run", "restarts", "claude-k", "local-k"] | join("\t")),
+        (.[] | (.[0].workers | map(select(.role == "coder"))[0] // {}) as $c | length as $n | [
+          .[0].kind, "\($c.agent)/\($c.model)", $n,
+          (map(.minutes) | sort | .[($n - 1) / 2 | floor]),
+          (map(.test_runs) | add / $n * 10 | round / 10),
+          "\(map(select(.test_runs == 1)) | length * 100 / $n | round)%",
+          (map(.restarts) | add),
+          (map(.tokens.claude | .in + .out) | add / $n / 1000 | round),
+          (map(.tokens.pi | .in + .out) | add / $n / 1000 | round)
+        ] | map(tostring) | join("\t"))' "$log" | column -t -s "$(printf '\t')"
+    ;;
+
+  *) sed -n '2,7p' "$0" | cut -c3- >&2; exit 2 ;;
+esac

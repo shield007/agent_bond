@@ -59,3 +59,5 @@ slots=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/bond-test-slots
 hc run --bg --json --rm --name "$task-tests" --cwd "$cwd" --label "task=$task" \
   --label "doing=Testing $task" "$(command -v "$0")" --run "$PWD/.bond/reviews/$task-tests.txt" \
   "$slots" "$(bond-config test_runs)" "$command"
+
+bond-stats log test "$task" >/dev/null 2>&1 || true

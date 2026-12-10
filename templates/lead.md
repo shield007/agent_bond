@@ -176,7 +176,8 @@ they agreed to, or after three rounds on one task; then show what is still open.
 
 ## 6. Finish a task
 
-All tests pass and every review says PASS: merge `bond/<task>` into the base branch,
+All tests pass and every review says PASS: `bond-stats finish <task>`, which records how the task
+went so agents can be matched to kinds of task, then merge `bond/<task>` into the base branch,
 `hc kill` + `hc rm` that task's terminals, `git worktree remove` its three worktrees.
 
 ## 7. Polish
