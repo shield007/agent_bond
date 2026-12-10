@@ -32,6 +32,45 @@ approve() {
   [[ $output == *"task signup 0 0 0 0 2 0"* ]]
 }
 
+# lead_started <seconds ago>: the repo's live lead, started that long ago
+lead_started() {
+  echo "{\"terminals\":[{\"address\":\"t5\",\"template\":\"lead\",\"state\":\"live\",\"cwd\":\"$ROOT\"}]}" \
+    >"$HC_STATE/ls.json"
+  terminal t5 "{\"created_ms\":$((($(date +%s) - $1) * 1000))}"
+}
+
+@test "specs an earlier lead left unapproved are not the current lead's plan" {
+  spec stale
+  touch -t 202001010000 .bond/specs/stale.md
+  lead_started 60
+  spec login
+
+  run bond-progress
+  [ "${lines[0]}" = "plan 0" ]
+  [[ ${lines[1]} == "task login "* ]]
+  [[ $output != *"task stale "* ]]
+}
+
+@test "with no live lead every unapproved spec is the plan" {
+  spec stale
+  touch -t 202001010000 .bond/specs/stale.md
+  spec login
+
+  run bond-progress
+  [[ $output == *"task stale "* ]]
+  [[ $output == *"task login "* ]]
+}
+
+@test "a lead in another repo does not hide this one's plan" {
+  spec stale
+  touch -t 202001010000 .bond/specs/stale.md
+  lead_started 60
+  sed -i.bak "s|$ROOT|/elsewhere|" "$HC_STATE/ls.json"
+
+  run bond-progress
+  [[ $output == *"task stale "* ]]
+}
+
 @test "an approved plan with no branches yet is over, or not started" {
   spec login
   approve
