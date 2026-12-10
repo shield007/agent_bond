@@ -2,6 +2,18 @@
 
 load helper
 
+@test "a worker is refused when the caller is not a lead" {
+  git switch -q -c feature/login
+  spec login
+  terminal t11 '{"state":"live","labels":{"herdr.space":"other"}}'
+
+  HC_TERMINAL_ID=t11 run bond-spawn coder login
+  [ "$status" -eq 1 ]
+  [[ $output == *"terminal t11 is not a lead"* ]]
+  [ ! -e "$HC_STATE/run.log" ]
+  [ ! -d .bond/wt/login-code ]
+}
+
 @test "workers are refused on the default branch" {
   run bond-spawn coder login
   [ "$status" -eq 1 ]

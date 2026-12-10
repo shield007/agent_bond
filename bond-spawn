@@ -25,6 +25,15 @@ shift
 [ "$role" = polisher ] || { [ $# -ge 1 ] || usage; task=$1; shift; }
 
 lead=${HC_TERMINAL_ID:?bond-spawn runs inside the lead terminal}
+
+# A Claude Code background session carries the terminal id of wherever its daemon started, so
+# its workers would be filed under that terminal and die with it.
+hc get "$lead" --json 2>/dev/null | jq -e '.labels.role == "lead"' >/dev/null || {
+  echo "bond-spawn: terminal $lead is not a lead. Run bond-spawn from the lead's own terminal," \
+    "not from a Claude Code background session." >&2
+  exit 1
+}
+
 base=$(git branch --show-current)
 [ "$role" != polisher ] || task=polish-$(slug "$base" | cut -c1-25 | sed 's/-*$//')
 
