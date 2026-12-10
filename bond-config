@@ -4,7 +4,8 @@
 #                                  search_min_files, test_runs, test_command
 #   bond-config <role> <key>       agent, model, provider or effort of lead, coder, tester,
 #                                  reviewer, researcher, polisher
-#   bond-config command <role>     the command that starts that role's agent
+#   bond-config command <role> [kind]  the command that starts that role's agent for a task of
+#                                  that kind; default: the kind label of this terminal
 # Each key is read from .bond/config of the repo you are in, then ~/.config/agent_bond/config,
 # then the defaults below. "default" leaves a choice to the agent program.
 set -eu
@@ -47,7 +48,7 @@ agent = claudecode
 model = sonnet
 effort = default'
 
-[ $# -ge 1 ] || { sed -n '2,7p' "$0" | cut -c3- >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,8p' "$0" | cut -c3- >&2; exit 2; }
 
 root=$(dirname "$(readlink -f "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null)" 2>/dev/null || true)
 
@@ -73,10 +74,22 @@ setting() {
 }
 
 # A value worth passing on: set, and not "default".
-chosen() { v=$(setting "agent:$1" "$2"); [ -n "$v" ] && [ "$v" != default ] && echo "$v"; }
+chosen() { v=$(setting "$1" "$2"); [ -n "$v" ] && [ "$v" != default ] && echo "$v"; }
 
+has_section() {
+  for f in "$root/.bond/config" "${XDG_CONFIG_HOME:-$HOME/.config}/agent_bond/config"; do
+    [ -f "$f" ] && grep -q "^\\[$1\\]" "$f" && return
+  done
+  return 1
+}
+
+# command_for <role> [kind]. An [agent:<role>:<kind>] section is the whole definition of that
+# worker, so a Claude Code effort is never passed to pi as a thinking level; without one, the
+# role's own section applies.
 command_for() {
-  case $(setting "agent:$1" agent) in
+  section=agent:$1
+  [ -z "${2:-}" ] || ! has_section "agent:$1:$2" || section=agent:$1:$2
+  case $(setting "$section" agent) in
     claudecode | claude)
       case $1 in
         lead) tools='"Bash(hc:*)" "Bash(git:*)" "Bash(bond-tab:*)" "Bash(bond-board:*)" "Bash(bond-approve:*)" "Bash(bond-spawn:*)" "Bash(bond-test:*)" "Bash(bond-config:*)"' ;;
@@ -84,21 +97,26 @@ command_for() {
         *) tools='"Bash(hc send:*)" "Bash(hc label:*)" "Bash(git:*)"' ;;
       esac
       [ "$(setting "" search)" = none ] || tools="$tools \"Bash(grepai:*)\""
-      echo "claude$(chosen "$1" model | sed 's/^/ --model /')$(chosen "$1" effort | sed 's/^/ --effort /')" \
+      echo "claude$(chosen "$section" model | sed 's/^/ --model /')$(chosen "$section" effort | sed 's/^/ --effort /')" \
         "--permission-mode auto --allowedTools $tools"
       ;;
     pi)
-      echo "pi$(chosen "$1" provider | sed 's/^/ --provider /')$(chosen "$1" model | sed 's/^/ --model /')$(chosen "$1" effort | sed 's/^/ --thinking /')"
+      echo "pi$(chosen "$section" provider | sed 's/^/ --provider /')$(chosen "$section" model | sed 's/^/ --model /')$(chosen "$section" effort | sed 's/^/ --thinking /')"
       ;;
     *)
-      echo "bond-config: agent for $1 must be claudecode or pi, not '$(setting "agent:$1" agent)'" >&2
+      echo "bond-config: agent in [$section] must be claudecode or pi, not '$(setting "$section" agent)'" >&2
       exit 1
       ;;
   esac
 }
 
 case $1 in
-  command) command_for "$2" ;;
+  command)
+    kind=${3:-}
+    [ $# -ge 3 ] || [ -z "${HC_TERMINAL_ID:-}" ] ||
+      kind=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.labels.kind // empty' || true)
+    command_for "$2" "$kind"
+    ;;
   lead | coder | tester | reviewer | researcher | polisher) setting "agent:$1" "$2" ;;
   *) setting "" "$1" ;;
 esac

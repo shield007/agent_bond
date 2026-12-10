@@ -14,6 +14,32 @@ load helper
   [ ! -d .bond/wt/login-code ]
 }
 
+@test "a task's workers are labelled with the kind its spec gives" {
+  git switch -q -c feature/login
+  mkdir -p .bond/specs
+  printf 'Kind: refactor\n# login\n' >.bond/specs/login.md
+  spec signup
+
+  bond-spawn coder login >/dev/null
+  bond-spawn tester signup >/dev/null
+
+  run cat "$HC_STATE/run.log"
+  [[ ${lines[0]} == *"--label kind=refactor"* ]]
+  [[ ${lines[1]} == *"--label kind=feature"* ]]
+}
+
+@test "an unknown task kind is refused before any worktree is made" {
+  git switch -q -c feature/login
+  mkdir -p .bond/specs
+  printf 'Kind: rewrite\n' >.bond/specs/login.md
+
+  run bond-spawn coder login
+  [ "$status" -eq 1 ]
+  [[ $output == *"Kind: rewrite. Use feature, fix or refactor."* ]]
+  [ ! -e "$HC_STATE/run.log" ]
+  [ ! -d .bond/wt/login-code ]
+}
+
 @test "workers are refused on the default branch" {
   run bond-spawn coder login
   [ "$status" -eq 1 ]

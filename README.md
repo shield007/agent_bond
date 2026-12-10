@@ -150,12 +150,20 @@ model = qwen3:14b
   - `provider`: pi only, the provider that model belongs to, such as `ollama`.
   - `effort`: `low`, `medium`, `high`, `xhigh`, `max`; pi also takes `off` and `minimal`.
   - `default` as a model or effort leaves the choice to the agent program.
+- `[agent:<role>:<kind>]` for a coder, tester or reviewer of a task of one kind, such as
+  `[agent:coder:refactor]`. The lead gives each spec a first line `Kind: feature`, `fix` or
+  `refactor` (none means `feature`), and `bond-spawn` labels the task's workers with it. A kind
+  section is the whole definition of that worker: give it `agent` and what that agent needs,
+  since keys it leaves out are not taken from the role's section. Without one, the role's
+  section applies. Small, checkable jobs suit a local model: in a trial, a 26B model on a Mac
+  fixed three real bugs that had failing tests and did an exact 59-place rename, each in a few
+  minutes, while new features and reviews still needed Claude.
 
 Reviews named `/something` are Claude Code skills, so they need a `claudecode` reviewer;
 `bond-spawn` refuses otherwise.
 
-`bond-config <key>`, `bond-config <role> <key>` and `bond-config command <role>` print what is in
-force. A change applies to agents started after it.
+`bond-config <key>`, `bond-config <role> <key>` and `bond-config command <role> [kind]` print what
+is in force. A change applies to agents started after it.
 
 Claude Code agents run in `auto` permission mode with a short allow-list per role, both set in
 `bond-config`. pi runs its tools without asking.

@@ -95,3 +95,63 @@ EOF
   [ "$status" -eq 1 ]
   [[ $output == *"must be claudecode or pi"* ]]
 }
+
+@test "a task kind's own section starts its workers" {
+  repo_config <<'EOF2'
+[agent:coder:refactor]
+agent = pi
+provider = ollama
+model = inkling
+effort = low
+EOF2
+
+  [ "$(bond-config command coder refactor)" = "pi --provider ollama --model inkling --thinking low" ]
+  [ "$(bond-config command coder fix)" = "$(bond-config command coder)" ]
+  [[ $(bond-config command tester refactor) == "claude --model sonnet "* ]]
+}
+
+@test "a kind section takes nothing from its role's section" {
+  repo_config <<'EOF2'
+[agent:coder]
+effort = high
+
+[agent:coder:fix]
+agent = pi
+model = inkling
+EOF2
+
+  [ "$(bond-config command coder fix)" = "pi --model inkling" ]
+}
+
+@test "a kind section in the global config applies to every repo" {
+  global_config <<'EOF2'
+[agent:coder:fix]
+agent = pi
+model = inkling
+EOF2
+
+  [ "$(bond-config command coder fix)" = "pi --model inkling" ]
+}
+
+@test "the kind comes from the worker's own terminal label" {
+  repo_config <<'EOF2'
+[agent:coder:refactor]
+agent = pi
+model = inkling
+EOF2
+  terminal t9 '{"state":"live","labels":{"role":"coder","kind":"refactor"}}'
+
+  [ "$(HC_TERMINAL_ID=t9 bond-config command coder)" = "pi --model inkling" ]
+  [[ $(bond-config command coder) == "claude --model sonnet "* ]]
+}
+
+@test "a kind section without an agent is refused" {
+  repo_config <<'EOF2'
+[agent:coder:fix]
+model = inkling
+EOF2
+
+  run bond-config command coder fix
+  [ "$status" -eq 1 ]
+  [[ $output == *"agent in [agent:coder:fix] must be claudecode or pi"* ]]
+}
