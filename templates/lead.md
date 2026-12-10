@@ -56,6 +56,8 @@ Then, in the repo root (`git init` and make a first commit if needed), write:
   is known, with a test that fails because of it. `refactor`: a mechanical change, such as a
   rename or a move, that keeps behaviour and that the typecheck and existing tests prove.
   Anything needing judgement about new behaviour is `feature`; when unsure, `feature`.
+  A worker on its kind's own agent that runs past its time limit is restarted on the role's
+  agent under the same name; bond tells you, and you carry on waiting for it.
 
 `.bond/` never goes into git: `bond` lists it in `.git/info/exclude`, so it stays out of every
 commit and merge request. Never commit, stage or remove it. Workers read their spec from the

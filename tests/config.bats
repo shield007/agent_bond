@@ -155,3 +155,34 @@ EOF2
   [ "$status" -eq 1 ]
   [[ $output == *"agent in [agent:coder:fix] must be claudecode or pi"* ]]
 }
+
+@test "a kind section's time limit is ten minutes unless it says otherwise" {
+  repo_config <<'EOF2'
+[agent:coder:refactor]
+agent = pi
+
+[agent:coder:fix]
+agent = pi
+time_limit = 5
+
+[agent:tester:fix]
+agent = pi
+time_limit = none
+EOF2
+
+  [ "$(bond-config limit coder refactor)" = 10 ]
+  [ "$(bond-config limit coder fix)" = 5 ]
+  [ -z "$(bond-config limit tester fix)" ]
+  [ -z "$(bond-config limit coder feature)" ]
+}
+
+@test "a worker restarted after its time limit runs on the role's agent" {
+  repo_config <<'EOF2'
+[agent:coder:refactor]
+agent = pi
+model = inkling
+EOF2
+  terminal t9 '{"state":"live","labels":{"role":"coder","kind":"refactor","fallback":"role"}}'
+
+  [[ $(HC_TERMINAL_ID=t9 bond-config command coder) == "claude --model sonnet "* ]]
+}

@@ -59,12 +59,15 @@ effort = default
 
 # A section per role and task kind (feature, fix or refactor, from the spec's Kind: line) gives
 # those workers their own agent. It is the whole definition: keys it leaves out are not taken
-# from the role's section. For example, mechanical refactors on a local model:
+# from the role's section. Its time_limit (minutes, default 10, or none) bounds each worker: one
+# still working then is stopped and its task restarted on the role's own agent. For example,
+# mechanical refactors on a local model:
 # [agent:coder:refactor]
 # agent = pi
 # provider = ollama
 # model = inkling-2-mini:26b-a5b-nvfp4
 # effort = low
+# time_limit = 10
 
 # Researchers answer open questions for the plan, before it is approved: they read, run and
 # prototype in a throwaway worktree, and the lead folds their findings into the specs.
