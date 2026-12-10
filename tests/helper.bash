@@ -16,6 +16,7 @@ setup() {
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
   export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
   mkdir -p "$HOME" "$HC_STATE" "$GREPAI_STATE"
+  echo '{"state":"live","labels":{"role":"lead"}}' >"$HC_STATE/lead.json"
 
   git init -q -b main "$BATS_TEST_TMPDIR/repo"
   cd "$BATS_TEST_TMPDIR/repo" || return 1
