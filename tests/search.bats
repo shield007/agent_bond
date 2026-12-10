@@ -2,6 +2,9 @@
 
 load helper
 
+# A held index that outlives a failed test would keep bats waiting.
+teardown() { rm -f "$GREPAI_STATE/hold-index"; }
+
 bats_require_minimum_version 1.5.0
 
 grepai_on() {
@@ -154,6 +157,26 @@ EOF
   wait_until grep -q "^index in $ROOT/.bond/wt/login-code$" "$GREPAI_STATE/calls.log"
   grep -qx '.grepai/' .git/info/exclude
   [ -z "$(git -C .bond/wt/login-code status --porcelain)" ]
+}
+
+@test "a worktree's search returns while its index is still updating" {
+  grepai_on
+  git worktree add -q .bond/wt/login-code -b bond/login-code
+  touch "$GREPAI_STATE/hold-index"
+
+  # As bond-spawn reads it: through a pipe, which waits for every process that holds it.
+  (hint=$(bond-search .bond/wt/login-code) && echo "$hint" >"$BATS_TEST_TMPDIR/out") &
+  wait_until [ -s "$BATS_TEST_TMPDIR/out" ]
+  rm "$GREPAI_STATE/hold-index"
+  [[ $(cat "$BATS_TEST_TMPDIR/out") == "Code search: grepai"* ]]
+}
+
+@test "a worker's search keeps the root's index watched" {
+  grepai_on
+  git worktree add -q .bond/wt/login-code -b bond/login-code
+
+  bond-search .bond/wt/login-code >/dev/null
+  grep -qx "watch --background in $ROOT" "$GREPAI_STATE/calls.log"
 }
 
 @test "a worktree whose copied index fails to update is indexed afresh" {

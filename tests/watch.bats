@@ -82,3 +82,14 @@ called() { grep -q "$1" "$HC_STATE/calls.log" 2>/dev/null; }
   bond-spawn --watch 1 login-code lead coder login
   grep -q "^send lead bond: login-code .* could not restart it: bond-spawn: no spec" "$HC_STATE/calls.log"
 }
+
+@test "a coder's watcher restarts it with its own note and nothing else" {
+  refactor_task
+  sed -i.bak 's/^model = inkling$/model = inkling\ntime_limit = 1/' .bond/config
+
+  bond-spawn coder login "Mind the rate limit." >/dev/null
+  wait_until called "^wait login-code"
+  run pgrep -f -- "--watch 60 login-code lead coder login Mind the rate limit.$"
+  echo '{"ended":true,"reason":"exit","turn":1}' >"$HC_STATE/wait.json"
+  [ "$status" -eq 0 ]
+}

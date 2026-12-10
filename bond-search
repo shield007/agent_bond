@@ -62,11 +62,12 @@ if [ ! -f "$index/config.yaml" ]; then
   exit 0
 fi
 
-if [ "$dir" = "$root" ]; then
-  # The lead's checkout changes as tasks merge: keep it watched.
-  cd "$root"
-  grepai watch --status 2>/dev/null | grep -q '^Status: running' || grepai watch --background >/dev/null 2>&1 || true
-else
+# The root changes as tasks merge. Watched, its index stays current, so a worker's copy has
+# little to redo: unwatched for weeks, a copy took longer to update than to build afresh.
+(cd "$root" && { grepai watch --status 2>/dev/null | grep -q '^Status: running' ||
+  grepai watch --background >/dev/null 2>&1 || true; })
+
+if [ "$dir" != "$root" ]; then
   # A worker's worktree starts from a copy of the root's index, so indexing only redoes the files
   # that differ: seconds, where a fresh index of a large repo takes many minutes. Copy-on-write
   # where the file system has it, so the copy takes no space. A copy caught mid-write is rebuilt.
@@ -78,8 +79,9 @@ else
         cp "$index/$f" "$dir/.grepai/"
     done
   fi
-  (cd "$dir" && nohup sh -c 'grepai index || { rm -f .grepai/index.gob .grepai/symbols.gob; grepai index; }' \
-    >/dev/null 2>&1 &)
+  # Detached whole: a process left holding stdout keeps the caller's $(bond-search) waiting.
+  (cd "$dir" && exec nohup sh -c 'grepai index || { rm -f .grepai/index.gob .grepai/symbols.gob; grepai index; }') \
+    </dev/null >/dev/null 2>&1 &
 fi
 
 echo "Code search: grepai indexes this checkout by meaning. To find code, try" \

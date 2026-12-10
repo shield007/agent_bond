@@ -150,8 +150,8 @@ case $role in
     cwd=$wt/$name
     [ -f ".bond/specs/$task.md" ] || { echo "bond-spawn: no spec at $PWD/.bond/specs/$task.md" >&2; exit 1; }
     # Its reviewers are named after it, so a name too long for them is refused before work starts.
-    for review in $(bond-config reviews) $(bond-config risky_reviews); do
-      rev=$(slug "$review")
+    for each in $(bond-config reviews) $(bond-config risky_reviews); do
+      rev=$(slug "$each")
       fits "$task-rev-$rev" "Rename task $task to at most $((27 - ${#rev})) characters."
     done
     [ -d "$cwd" ] || git worktree add -q "$cwd" -b "bond/$name"
