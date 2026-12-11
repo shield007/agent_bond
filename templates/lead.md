@@ -120,6 +120,9 @@ git worktree add .bond/wt/<task> -b bond/<task>
 git -C .bond/wt/<task> merge --no-edit bond/<task>-code bond/<task>-test
 ```
 
+A task with no tester, such as a small fix, is integrated the same way, merging only
+`bond/<task>-code`. It still goes through `bond-test`.
+
 Keep exactly these branch names, one integration branch per task: progress is read from them.
 Reviewers write their findings to `.bond/reviews/` in the repo root, where they outlive the
 worktree.
@@ -176,9 +179,12 @@ they agreed to, or after three rounds on one task; then show what is still open.
 
 ## 6. Finish a task
 
-All tests pass and every review says PASS: `bond-stats finish <task>`, which records how the task
-went so agents can be matched to kinds of task, then merge `bond/<task>` into the base branch,
-`hc kill` + `hc rm` that task's terminals, `git worktree remove` its three worktrees.
+A task is finished only when `.bond/reviews/<task>-tests.txt` names the integration worktree's
+current commit and ends `exit 0`, and every review says PASS. No task skips this, however small.
+
+Then `bond-stats finish <task>`, which records how the task went so agents can be matched to
+kinds of task, merge `bond/<task>` into the base branch, `hc kill` + `hc rm` that task's
+terminals and `git worktree remove` its worktrees.
 
 ## 7. Polish
 
